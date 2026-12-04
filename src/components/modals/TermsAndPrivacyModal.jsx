@@ -226,7 +226,7 @@ export default function TermsAndPrivacyModal({ isOpen, onClose }) {
                     <span className="tos-bento-pill">SECURITY</span>
                     <strong>Data Privacy</strong>
                   </div>
-                  <p>Client-side isolation with zero advertising cookies, third-party tracking scripts, or data reselling.</p>
+                  <p>Client-side isolation with zero advertising trackers or data reselling. Anonymous, aggregated usage analytics are used strictly to diagnose app performance and study tool adoption.</p>
                 </div>
               </div>
             </section>
@@ -306,6 +306,9 @@ export default function TermsAndPrivacyModal({ isOpen, onClose }) {
               </p>
               <p>
                 If you choose to enable cloud synchronization via Google Authentication, your study data is synced over secure encrypted HTTPS connections to isolated user database records. We do not sell, rent, monetize, or trade your preparation habits, notes, or contact information to any advertisers or third parties.
+              </p>
+              <p>
+                To monitor platform uptime and feature adoption, anonymous aggregated telemetry is collected. Personal exam notes, mock scores, and private study reflections remain confidential and are never sold or used for ad profiling.
               </p>
             </section>
 

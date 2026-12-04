@@ -1,14 +1,14 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
+import gsap from 'gsap';
 
 /**
  * Dock & DockItem
- * Inspired by React Bits (https://reactbits.dev/components/dock)
- * Interactive macOS-style magnification dock for both desktop (left vertical dock)
- * and mobile (bottom horizontal dock) with smooth spring transforms and touch support.
+ * Smooth 120fps GSAP quickTo magnification dock (zero React state re-renders on mousemove)
+ * for both desktop (left vertical dock) and mobile (bottom horizontal dock).
  */
 
 const DockContext = createContext({
-  mousePos: null,
+  subscribe: () => () => {},
   direction: 'vertical',
   magnification: 1.4,
   distance: 120,
@@ -24,10 +24,18 @@ export function Dock({
   className = '',
   style = {}
 }) {
-  const [mousePos, setMousePos] = useState(null);
   const containerRef = useRef(null);
   const cachedRectRef = useRef(null);
-  const rafRef = useRef(null);
+  const listenersRef = useRef(new Set());
+
+  const subscribe = useCallback((fn) => {
+    listenersRef.current.add(fn);
+    return () => listenersRef.current.delete(fn);
+  }, []);
+
+  const notify = useCallback((pos) => {
+    listenersRef.current.forEach((fn) => fn(pos));
+  }, []);
 
   const handleMouseEnter = useCallback(() => {
     if (containerRef.current) {
@@ -36,35 +44,22 @@ export function Dock({
   }, []);
 
   const handleMouseMove = useCallback((e) => {
-    // Throttle with rAF to prevent layout thrashing
-    if (rafRef.current) return;
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = null;
-      if (!cachedRectRef.current && containerRef.current) {
-        cachedRectRef.current = containerRef.current.getBoundingClientRect();
-      }
-      const rect = cachedRectRef.current;
-      if (!rect) return;
-
-      if (direction === 'vertical') {
-        setMousePos(e.clientY - rect.top);
-      } else {
-        setMousePos(e.clientX - rect.left);
-      }
-    });
-  }, [direction]);
+    if (!cachedRectRef.current && containerRef.current) {
+      cachedRectRef.current = containerRef.current.getBoundingClientRect();
+    }
+    const rect = cachedRectRef.current;
+    if (!rect) return;
+    const pos = direction === 'vertical' ? e.clientY - rect.top : e.clientX - rect.left;
+    notify(pos);
+  }, [direction, notify]);
 
   const handleMouseLeave = useCallback(() => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
     cachedRectRef.current = null;
-    setMousePos(null);
-  }, []);
+    notify(null);
+  }, [notify]);
 
   return (
-    <DockContext.Provider value={{ mousePos, direction, magnification, distance, baseItemSize }}>
+    <DockContext.Provider value={{ subscribe, direction, magnification, distance, baseItemSize }}>
       <div
         ref={containerRef}
         className={`reactbits-dock-container ${direction} ${className}`}
@@ -95,53 +90,77 @@ export function DockItem({
   tooltipTag = '',
   style = {}
 }) {
-  const { mousePos, direction, magnification, distance, baseItemSize } = useContext(DockContext);
+  const { subscribe, direction, magnification, distance, baseItemSize } = useContext(DockContext);
   const itemRef = useRef(null);
-  const [scale, setScale] = useState(1);
+  const quickScaleRef = useRef(null);
   const [isHovered, setIsHovered] = useState(false);
 
   useEffect(() => {
-    if (!itemRef.current || mousePos === null) {
-      setScale(1);
-      return;
+    const el = itemRef.current;
+    if (!el) return;
+
+    const reduced = typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!reduced) {
+      quickScaleRef.current = gsap.quickTo(el, 'scale', {
+        duration: 0.22,
+        ease: 'power3.out'
+      });
     }
 
-    const item = itemRef.current;
-    const itemCenter = direction === 'vertical'
-      ? item.offsetTop + item.offsetHeight / 2
-      : item.offsetLeft + item.offsetWidth / 2;
+    const unsubscribe = subscribe((pos) => {
+      if (reduced || !quickScaleRef.current) return;
+      if (pos === null || magnification <= 1) {
+        quickScaleRef.current(1);
+        return;
+      }
 
-    const delta = Math.abs(mousePos - itemCenter);
+      const itemCenter = direction === 'vertical'
+        ? el.offsetTop + el.offsetHeight / 2
+        : el.offsetLeft + el.offsetWidth / 2;
 
-    if (magnification <= 1 || delta >= distance) {
-      setScale(1);
-      return;
-    }
+      const delta = Math.abs(pos - itemCenter);
+      if (delta >= distance) {
+        quickScaleRef.current(1);
+        return;
+      }
 
-    // Cosine bell-curve falloff
-    const factor = Math.cos((delta / distance) * (Math.PI / 2));
-    const targetScale = 1 + (magnification - 1) * Math.pow(factor, 1.5);
-    setScale(targetScale);
-  }, [mousePos, direction, magnification, distance]);
+      const factor = Math.cos((delta / distance) * (Math.PI / 2));
+      const targetScale = 1 + (magnification - 1) * Math.pow(factor, 1.5);
+      quickScaleRef.current(targetScale);
+    });
+
+    return () => {
+      unsubscribe();
+      gsap.killTweensOf(el);
+    };
+  }, [subscribe, direction, magnification, distance]);
 
   return (
     <button
       ref={itemRef}
       type="button"
       className={`reactbits-dock-item dock-nav-item ${active ? 'active' : ''} ${isHovered ? 'hovered' : ''} ${className}`}
-      onClick={onClick}
+      onClick={(e) => {
+        setIsHovered(false);
+        onClick?.(e);
+      }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onFocus={() => setIsHovered(true)}
+      onFocus={(e) => {
+        if (e.currentTarget.matches(':focus-visible')) {
+          setIsHovered(true);
+        }
+      }}
       onBlur={() => setIsHovered(false)}
       aria-label={ariaLabel || tooltipTitle}
       style={{
         width: direction === 'horizontal' ? undefined : baseItemSize,
         height: direction === 'horizontal' ? undefined : baseItemSize,
-        transform: scale !== 1 ? `scale(${scale})` : undefined,
-        transition: mousePos !== null ? 'transform 0.1s ease-out' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
         transformOrigin: direction === 'vertical' ? 'left center' : 'center bottom',
-        zIndex: scale > 1.05 || isHovered ? 20 : 1,
+        zIndex: isHovered ? 20 : 1,
         ...style
       }}
     >

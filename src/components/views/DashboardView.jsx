@@ -125,32 +125,23 @@ function DashboardView({
     <div className="dashboard-clean-container">
       {/* Minimalist Editorial Hero Header */}
       <div className="minimal-hero-section">
-        <div
-          className="minimal-hero-kicker"
-          title={`Week ${globalWeek} of ${totalWeeks}, Day ${currentDayNum} of ${totalDaysCount}`}
-        >
-          <div className="hero-kicker-left">
-            <span className="hero-progress-track" aria-hidden="true">
-              <span
-                className="hero-progress-fill"
-                style={{ width: `${Math.round((globalWeek / totalWeeks) * 100)}%` }}
-              />
-            </span>
-            <span className="hero-kicker-week">Week {globalWeek} of {totalWeeks}</span>
-          </div>
-          {todayPos.todayDateStr && (
-            <span className="hero-kicker-date">{todayPos.todayDateStr}</span>
-          )}
-        </div>
-
         <div className="minimal-hero-main">
           <div className="minimal-hero-titles">
+            <div className="dashboard-hero-telemetry">
+              <span className="hero-progress-track" aria-hidden="true">
+                <span
+                  className="hero-progress-fill"
+                  style={{ width: `${Math.round((globalWeek / totalWeeks) * 100)}%` }}
+                />
+              </span>
+              <span className="dashboard-week-badge">Week {globalWeek} of {totalWeeks}</span>
+              {todayPos.todayDateStr && (
+                <span className="dashboard-date-badge">{todayPos.todayDateStr}</span>
+              )}
+            </div>
             <h1 className="minimal-headline">
               DISCIPLINE <span className="minimal-headline-italic">is Real.</span>
             </h1>
-            <p className="minimal-subtext">
-              Observation defines outcome. Built for aspirants who study in silence.
-            </p>
           </div>
 
           <div className="minimal-hero-actions">

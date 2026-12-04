@@ -1,33 +1,25 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import gsap from 'gsap';
+import Flip from 'gsap/Flip';
+import { useGSAP } from '@gsap/react';
+import NumberFlow from '@number-flow/react';
+
+gsap.registerPlugin(useGSAP, Flip);
 import { 
   signUpUser, 
   logInUser, 
   logOutUser, 
-  signInWithGoogle,
-  getLocalAspirantId 
+  signInWithGoogle
 } from '../../utils/firebase';
 import AvatarRenderer from '../ui/AvatarRenderer';
 import { Icons } from '../ui/AspirantIcons';
-import { THEMES } from '../ui/ThemeSelectorDropdown';
 import ThemedDatePicker from '../ui/ThemedDatePicker';
-import { isThemeUnlocked, redeemThemeCode, PREMIUM_THEME_IDS } from '../../utils/themeRedemption';
-import { 
-  AnimatedSparkleIcon, 
-  AnimatedShieldCheckIcon, 
-  AnimatedRadarBeaconIcon,
-  AnimatedFlameIcon 
-} from '../ui/AnimatedUiIcons';
 import { playSoftZenChime } from '../../utils/audioUtils';
 import { tactileClick } from '../../utils/gsapAnimations';
-import AnimatedChip from '../ui/AnimatedChip';
-import GooeyThemeSwitch from '../ui/GooeyThemeSwitch';
 import EncryptedBackupModal from '../modals/EncryptedBackupModal';
 import { 
-  getAllExams, 
   getActiveExamConfig, 
   TIMELINE_HORIZONS, 
-  getTimelineHorizon, 
   getAdjustedDailyQuotas 
 } from '../../config/examConfig';
 
@@ -40,24 +32,23 @@ export default function SettingsView({
   onExport,
   onImport,
   onReset,
-  onTriggerNotification,
   fileInputRef,
-  currentTheme = 'slate',
+  currentTheme = 'dark',
   onSelectTheme = () => {},
-  unlockedThemes = [],
-  onOpenRedeemModal = () => {},
-  onThemeUnlocked = () => {},
+  unlockedThemes: _unlockedThemes = [],
+  onOpenRedeemModal: _onOpenRedeemModal = () => {},
+  onThemeUnlocked: _onThemeUnlocked = () => {},
   targetExam = 'cat',
-  onSelectTargetExam = () => {},
+  onSelectTargetExam: _onSelectTargetExam = () => {},
   onOpenOnboarding = () => {},
-  showTopBarThemeSwitch = false,
-  onToggleTopBarThemeSwitch = () => {},
+  showTopBarThemeSwitch: _showTopBarThemeSwitch = false,
+  onToggleTopBarThemeSwitch: _onToggleTopBarThemeSwitch = () => {},
   onOpenDataAuditModal = () => {},
   onOpenTerms = () => {},
   onTriggerCheckUpdate = null,
-  syncStatus = 'saved',
-  lastSyncedTimeStr = '',
-  hasUnsyncedCloudChanges = false,
+  syncStatus: _syncStatus = 'saved',
+  lastSyncedTimeStr: _lastSyncedTimeStr = '',
+  hasUnsyncedCloudChanges: _hasUnsyncedCloudChanges = false,
   onTriggerManualSync = async () => {},
   onExportEncrypted,
   onImportEncrypted,
@@ -66,11 +57,12 @@ export default function SettingsView({
   timelineHorizon: propTimelineHorizon,
   aspirantPersona: propAspirantPersona,
   dailyHoursGoal: propDailyHoursGoal,
-  activityHours: propActivityHours,
-  onUpdateStudyCalibration = () => {}
+  activityHours: _propActivityHours,
+  onUpdateStudyCalibration = () => {},
+  initialTab = 'appearance'
 }) {
-  // Navigation Category Tab ('themes' | 'typography' | 'schedule' | 'cloud' | 'exam')
-  const [activeTab, setActiveTab] = useState('themes');
+  // LMS/CRM Segmented Navigation Tab State
+  const [activeSettingsTab, setActiveSettingsTab] = useState(initialTab);
 
   // Auth Form State
   const [isSignUp, setIsSignUp] = useState(false);
@@ -81,14 +73,6 @@ export default function SettingsView({
   const [authSuccess, setAuthSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [showEmailAuth, setShowEmailAuth] = useState(false);
-
-  // Copied Aspirant ID feedback
-  const [copiedId, setCopiedId] = useState(false);
-
-  // Inline theme redemption state
-  const [inlineCode, setInlineCode] = useState('');
-  const [inlineMsg, setInlineMsg] = useState({ text: '', type: '' });
-  const [inlineLoading, setInlineLoading] = useState(false);
 
   // Font Selection State
   const [selectedFont, setSelectedFont] = useState(() => {
@@ -124,11 +108,14 @@ export default function SettingsView({
   const [isEncryptedModalOpen, setIsEncryptedModalOpen] = useState(false);
   const [encryptedModalMode, setEncryptedModalMode] = useState('export');
   const [selectedEncryptedFile, setSelectedEncryptedFile] = useState(null);
-  const encryptedFileInputRef = React.useRef(null);
+  const encryptedFileInputRef = useRef(null);
 
   // App Update Check State
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateStatusMsg, setUpdateStatusMsg] = useState(null);
+
+  // Ripple Bloom effect on theme switch
+  const [rippleEffect, setRippleEffect] = useState(null);
 
   const handleCheckUpdateClick = async () => {
     setCheckingUpdate(true);
@@ -164,7 +151,7 @@ export default function SettingsView({
   };
 
   // Dynamic Activity Breakdown Computation
-  const activityBreakdown = React.useMemo(() => {
+  const activityBreakdown = useMemo(() => {
     const isWorkingPro = selectedPersona === 'working_professional';
     const activityDistribution = isWorkingPro
       ? { concept: 0.25, analysis: 0.20 }
@@ -190,7 +177,9 @@ export default function SettingsView({
       localStorage.setItem('catalyze_daily_hours_goal', String(quotas.dailyHours));
       localStorage.setItem('catalyze_activity_hours', JSON.stringify(quotas.activityHours));
       playSoftZenChime(0.18);
-    } catch (e) {}
+    } catch {
+      // Audio fallback
+    }
 
     onUpdateStudyCalibration({
       timelineHorizon,
@@ -210,7 +199,9 @@ export default function SettingsView({
       localStorage.setItem('catalyze_daily_hours_goal', String(quotas.dailyHours));
       localStorage.setItem('catalyze_activity_hours', JSON.stringify(quotas.activityHours));
       playSoftZenChime(0.15);
-    } catch (e) {}
+    } catch {
+      // Audio fallback
+    }
 
     onUpdateStudyCalibration({
       timelineHorizon: hId,
@@ -244,7 +235,9 @@ export default function SettingsView({
       localStorage.setItem('catalyze_daily_hours_goal', String(nextHours));
       localStorage.setItem('catalyze_activity_hours', JSON.stringify(updatedActivityHours));
       playSoftZenChime(0.12);
-    } catch (e) {}
+    } catch {
+      // Audio fallback
+    }
 
     onUpdateStudyCalibration({
       timelineHorizon,
@@ -254,126 +247,144 @@ export default function SettingsView({
     });
   };
 
-  // Dynamic theme switch animation states (Skiper UI / React Bits style)
-  const [rippleEffect, setRippleEffect] = useState(null);
-  const [justSelectedId, setJustSelectedId] = useState(null);
-
-  const handleThemeCardClick = (e, themeId, isPrem, isUnlocked, accentColor) => {
-    if (themeId !== 'dark') {
-      onOpenRedeemModal(themeId);
-      return;
+  const handleThemeSelect = (e, themeId, rippleColor) => {
+    tactileClick(e);
+    const rect = e?.currentTarget?.getBoundingClientRect();
+    if (rect) {
+      const x = e.clientX || (rect.left + rect.width / 2);
+      const y = e.clientY || (rect.top + rect.height / 2);
+      setRippleEffect({ x, y, color: rippleColor });
+      setTimeout(() => setRippleEffect(null), 550);
     }
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX || (rect.left + rect.width / 2);
-    const y = e.clientY || (rect.top + rect.height / 2);
-
-    setJustSelectedId(themeId);
-    setRippleEffect({ x, y, color: accentColor });
     onSelectTheme(themeId);
     try {
-      playSoftZenChime(0.2);
+      playSoftZenChime(0.18);
     } catch {
-      // Audio autoplay policy fallback
+      // Audio fallback
     }
-
-    setTimeout(() => {
-      setRippleEffect(null);
-    }, 550);
-
-    setTimeout(() => {
-      setJustSelectedId(null);
-    }, 450);
-  };
-
-  const handleCardMouseMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    e.currentTarget.style.setProperty('--mouse-x', `${x}px`);
-    e.currentTarget.style.setProperty('--mouse-y', `${y}px`);
   };
 
   const profName = userProfile?.displayName || user?.displayName || 'CAT Aspirant';
   const profAvatar = userProfile?.avatar || '';
   const profAvatarBg = userProfile?.avatarBg || '#8b5cf6';
 
-  // Fixed Active Theme to eliminate layout reflow and stuttering
-  const activeThemeObj = THEMES.find(t => t.id === currentTheme) || THEMES[0];
-  const ActivePreviewIcon = activeThemeObj.IconComponent;
-
-  const THEME_DESCRIPTIONS = {
-    dark: 'Dark Obsidian — High-contrast deep black interface with crisp white accents and clean obsidian depth.',
-    'neon-orchid': 'Neon Orchid — Retro space indigo, purple, and vivid rose pink palette tailored for high-energy focus.',
-    light: 'Pure Light — Minimalist airy paper-white palette engineered for clarity and daytime reading.',
-    'dark-olive': 'Dark Olive — Deep moss olive, forest green tones and warm sand accents.',
-    'plum-velvet': 'Plum Velvet — Midnight violet, deep plum backgrounds and orchid rose highlights.',
-    'slate-terracotta': 'Slate Terracotta — Deep slate navy, storm ocean blues and terracotta peach warmth.',
-    coffee: 'Coffee Mocha — Warm roasted espresso tones with soothing caramel highlights for late-night drills.',
-    fall: 'Fall Season — Autumn midnight navy accented with rich harvest gold and warm amber glow.',
-    warm: 'Warm Terracotta — Deep earthen dusk slate paired with radiant terracotta orange warmth.',
-    sunset: 'Sun Set — Twilight evening gradient with soothing dusky crimson and rose pink accents.',
-    'sunset-magenta': 'Sunset Magenta — Vivid sunset orchid gradient from soft coral through magenta down to royal purple.',
-    'crimson-twilight': 'Crimson Twilight — Electric dusk gradient from neon crimson and magenta into deep violet and midnight navy.',
-    'cosmic-nebula': 'Cosmic Nebula — Deep celestial gradient from electric purple through indigo into obsidian abyss.',
-    'electric-lilac': 'Electric Lilac — Cyber lilac aesthetic transitioning from pastel pink-lavender into electric violet and ultramarine blue.',
-    'royal-cobalt': 'Royal Cobalt — Radiant cobalt energy transitioning from bright violet into deep cyber blue and royal navy.',
-    'deep-abyss': 'Deep Abyss — Deep oceanic void gradient plunging from electric sapphire through dark cobalt to infinite abyss.',
-    ephemeral: 'Ephemeral — Modern minimal twilight slate complemented by soft champagne gold accents.',
-    emerald: 'Emerald Forest — Deep evergreen focus mode with vibrant restorative mint accents.',
-    nordic: 'Nordic Midnight — Polar night aesthetic with crystal-clear arctic cyan highlights.',
-    'nordic-slate': 'Nordic Slate — Slate navy and deep steel blue paired with cashmere sand accents.',
-    'crimson-velvet': 'Crimson Velvet — Deep crimson red, midnight oceanic navy and sea teal highlights.',
-    'sage-frost': 'Sage Frost — Soft pastel mint mist, soothing sage and ocean teal accents.'
-  };
-
   const FONTS = [
-    { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans', sub: 'Modern geometric clean sans' },
-    { id: 'Outfit', label: 'Outfit Display', sub: 'Editorial headline aesthetic' },
-    { id: 'Inter', label: 'Inter Minimal', sub: 'Compact high-density UI font' },
-    { id: 'Space Grotesk', label: 'Space Grotesk', sub: 'Neo-modern tech grotesque' },
-    { id: 'Sora', label: 'Sora Precision', sub: 'Futuristic clean geometric sans' },
-    { id: 'JetBrains Mono', label: 'JetBrains Mono', sub: 'High-focus tabular monospace' }
+    { 
+      id: 'Plus Jakarta Sans', 
+      label: 'Plus Jakarta Sans',
+      genre: 'Modern Neo-Grotesk',
+      specimen: 'Aa 01',
+      desc: 'Clean geometric rhythm & high UI clarity'
+    },
+    { 
+      id: 'Outfit', 
+      label: 'Outfit',
+      genre: 'Editorial Geometric',
+      specimen: 'Gg 02',
+      desc: 'Warm circular bowls & bold headline energy'
+    },
+    { 
+      id: 'Inter', 
+      label: 'Inter',
+      genre: 'High-Density Interface',
+      specimen: 'Rx 03',
+      desc: 'Ultra-neutral Swiss precision & micro-legibility'
+    },
+    { 
+      id: 'Space Grotesk', 
+      label: 'Space Grotesk',
+      genre: 'Brutalist Tech',
+      specimen: 'Kk 04',
+      desc: 'Deep ink traps & expressive geometric terminals'
+    },
+    { 
+      id: 'Sora', 
+      label: 'Sora',
+      genre: 'Precision Curved',
+      specimen: 'Qq 05',
+      desc: 'Wide-stance clarity & modern digital curvature'
+    },
+    { 
+      id: 'JetBrains Mono', 
+      label: 'JetBrains Mono',
+      genre: 'Tabular Monospace',
+      specimen: '0O 06',
+      desc: 'Fixed-pitch developer font with slashed zeros'
+    }
   ];
 
-  const handleCopyId = () => {
-    if (!currentAspirantId) return;
-    navigator.clipboard?.writeText(currentAspirantId);
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 2000);
-  };
-
-  const handleInlineRedeem = (e) => {
-    e.preventDefault();
-    if (!inlineCode.trim()) {
-      setInlineMsg({ text: 'Please enter a redemption code.', type: 'error' });
-      return;
-    }
-
-    setInlineLoading(true);
-    setInlineMsg({ text: '', type: '' });
-
-    setTimeout(() => {
-      const res = redeemThemeCode(inlineCode);
-      setInlineLoading(false);
-      if (!res.success) {
-        setInlineMsg({ text: res.error, type: 'error' });
-      } else {
-        setInlineMsg({ text: res.message, type: 'success' });
-        setInlineCode('');
-        if (typeof onThemeUnlocked === 'function') {
-          onThemeUnlocked(res.unlockedThemes, res.targetId);
-        }
-        if (res.targetId && res.targetId !== 'ALL') {
-          onSelectTheme(res.targetId);
-        } else if (res.targetId === 'ALL') {
-          onSelectTheme(PREMIUM_THEME_IDS[0]);
-        }
-      }
-    }, 300);
-  };
-
   const specimenContentRef = useRef(null);
+  const containerRef = useRef(null);
+  const headlineInnerRef = useRef(null);
+  const tabBarRef = useRef(null);
+  const flipStateRef = useRef(null);
+
+  const handleSettingsTabSwitch = (e, nextTab) => {
+    tactileClick(e);
+    if (nextTab === activeSettingsTab) return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: no-preference)').matches &&
+      tabBarRef.current
+    ) {
+      const pill = tabBarRef.current.querySelector('.settings-tab-indicator');
+      if (pill) {
+        flipStateRef.current = Flip.getState(pill);
+      }
+    }
+    setActiveSettingsTab(nextTab);
+  };
+
+  // M1 Masked Razor-Slit Headline Entrance + Reduced Motion safety
+  useGSAP(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      if (headlineInnerRef.current) {
+        gsap.fromTo(
+          headlineInnerRef.current,
+          { yPercent: 110, rotateZ: 1.5 },
+          { yPercent: 0, rotateZ: 0, duration: 0.78, ease: 'expo.out', clearProps: 'transform' }
+        );
+      }
+    });
+    return () => mm.revert();
+  }, { scope: containerRef });
+
+  // M4 Fluid GSAP Flip Tab Indicator Pill
+  useLayoutEffect(() => {
+    if (!flipStateRef.current || !tabBarRef.current) return;
+    const nextPill = tabBarRef.current.querySelector('.settings-tab-indicator');
+    const state = flipStateRef.current;
+    flipStateRef.current = null;
+    if (nextPill) {
+      Flip.from(state, {
+        targets: nextPill,
+        duration: 0.34,
+        ease: 'expo.out',
+        absolute: true,
+        prune: true
+      });
+    }
+  }, [activeSettingsTab]);
+
+  // Ledger Row Stagger on Tab Switch
+  useGSAP(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      const items = containerRef.current?.querySelectorAll('[data-ledger-item]');
+      if (items && items.length > 0) {
+        gsap.fromTo(
+          items,
+          { y: 10, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.24, stagger: 0.035, ease: 'expo.out', overwrite: 'auto', clearProps: 'transform,opacity' }
+        );
+      }
+    });
+    return () => mm.revert();
+  }, { scope: containerRef, dependencies: [activeSettingsTab] });
 
   const handleFontChange = (fontFamily) => {
     if (fontFamily === selectedFont) return;
@@ -386,6 +397,8 @@ export default function SettingsView({
     setSelectedFont(fontFamily);
     localStorage.setItem('catalyze_font_choice', fontFamily);
     document.documentElement.style.setProperty('--font-sans', `'${fontFamily}', -apple-system, BlinkMacSystemFont, sans-serif`);
+    document.documentElement.style.setProperty('--font-display', `'${fontFamily}', -apple-system, BlinkMacSystemFont, sans-serif`);
+    document.body.style.fontFamily = `'${fontFamily}', -apple-system, BlinkMacSystemFont, sans-serif`;
 
     if (specimenContentRef.current) {
       gsap.fromTo(
@@ -438,7 +451,6 @@ export default function SettingsView({
     const currentZoom = parseFloat(document.documentElement.style.zoom) || zoomProxyRef.current.scale || 1;
     zoomProxyRef.current.scale = currentZoom;
 
-    // Simple, clean, fluid smooth linear/ease-out transition without any bounce or reload
     zoomTweenRef.current = gsap.to(zoomProxyRef.current, {
       scale: targetRatio,
       duration: 0.28,
@@ -465,6 +477,17 @@ export default function SettingsView({
     setBoldBoost(isChecked);
     localStorage.setItem('catalyze_bold_boost', isChecked ? 'true' : 'false');
     document.documentElement.classList.toggle('ui-bold-boost', isChecked);
+  };
+
+  const handleResetAppearanceDefaults = () => {
+    onSelectTheme('dark');
+    handleFontChange('Plus Jakarta Sans');
+    handleScaleChange('100');
+    if (boldBoost) {
+      setBoldBoost(false);
+      localStorage.setItem('catalyze_bold_boost', 'false');
+      document.documentElement.classList.remove('ui-bold-boost');
+    }
   };
 
   const handleAuth = async (e) => {
@@ -534,10 +557,23 @@ export default function SettingsView({
   };
 
   const daysElapsed = getDaysElapsed();
+  const activeExam = getActiveExamConfig(targetExam);
+  const activeHorizon = TIMELINE_HORIZONS.find((h) => h.id === timelineHorizon) || TIMELINE_HORIZONS[1];
 
   return (
-    <div className="settings-command-container fade-in">
-      {/* React Bits / Skiper UI Full-Screen Theme Ripple Bloom */}
+    <div 
+      ref={containerRef}
+      className="settings-command-container"
+      style={{
+        width: '100%',
+        maxWidth: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '18px',
+        padding: '0 0 80px 0'
+      }}
+    >
+      {/* Ripple Bloom effect on theme switch */}
       {rippleEffect && (
         <div 
           className="theme-switch-ripple-portal"
@@ -549,24 +585,90 @@ export default function SettingsView({
         />
       )}
 
-      {/* Sleek Minimal Header Strip */}
+      {/* Editorial Header Strip with Masked Razor-Slit Entrance (M1) */}
       <div className="settings-minimal-header-strip">
-        <h1 className="settings-hero-headline minimal-headline">
-          SETTINGS <span className="minimal-headline-italic" style={{ color: 'rgba(248, 250, 252, 0.72)', textShadow: 'none', fontWeight: 400 }}>&amp; Preferences</span>
+        <h1 className="settings-hero-headline minimal-headline" style={{ overflow: 'hidden' }}>
+          <span ref={headlineInnerRef} className="block" style={{ display: 'inline-flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap' }}>
+            SETTINGS <span className="minimal-headline-italic" style={{ color: 'rgba(248, 250, 252, 0.72)', textShadow: 'none', fontWeight: 400 }}>&amp; Preferences</span>
+          </span>
         </h1>
+      </div>
 
-        <div className="settings-header-actions">
-          <div className={`settings-status-pill ${user ? 'is-synced' : 'is-local'}`}>
-            <span className="settings-status-dot" />
-            <span>{user ? 'Cloud Active' : 'Offline'}</span>
-          </div>
-        </div>
+      {/* LMS / CRM Segmented Category Navigation Bar with GSAP Flip Pill (M4) */}
+      <div ref={tabBarRef} className="settings-category-nav-bar has-gsap-pill" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          id="tab-appearance"
+          data-tab-id="appearance"
+          aria-selected={activeSettingsTab === 'appearance'}
+          aria-controls="section-appearance"
+          className={`category-nav-btn ${activeSettingsTab === 'appearance' ? 'active' : ''}`}
+          onClick={(e) => handleSettingsTabSwitch(e, 'appearance')}
+        >
+          {activeSettingsTab === 'appearance' && (
+            <span data-flip-id="settings-tab-pill" className="settings-tab-indicator" aria-hidden="true" />
+          )}
+          <Icons.Palette size={14} />
+          <span>Appearance &amp; Display</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-schedule"
+          data-tab-id="schedule"
+          aria-selected={activeSettingsTab === 'schedule'}
+          aria-controls="section-schedule"
+          className={`category-nav-btn ${activeSettingsTab === 'schedule' ? 'active' : ''}`}
+          onClick={(e) => handleSettingsTabSwitch(e, 'schedule')}
+        >
+          {activeSettingsTab === 'schedule' && (
+            <span data-flip-id="settings-tab-pill" className="settings-tab-indicator" aria-hidden="true" />
+          )}
+          <Icons.Calendar size={14} />
+          <span>Target Exam &amp; Schedule</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-cloud"
+          data-tab-id="cloud"
+          aria-selected={activeSettingsTab === 'cloud'}
+          aria-controls="section-cloud"
+          className={`category-nav-btn ${activeSettingsTab === 'cloud' ? 'active' : ''}`}
+          onClick={(e) => handleSettingsTabSwitch(e, 'cloud')}
+        >
+          {activeSettingsTab === 'cloud' && (
+            <span data-flip-id="settings-tab-pill" className="settings-tab-indicator" aria-hidden="true" />
+          )}
+          <Icons.Cloud size={14} />
+          <span>Cloud &amp; Sync</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-danger"
+          data-tab-id="danger"
+          aria-selected={activeSettingsTab === 'danger'}
+          aria-controls="section-danger"
+          className={`category-nav-btn danger-tab ${activeSettingsTab === 'danger' ? 'active' : ''}`}
+          onClick={(e) => handleSettingsTabSwitch(e, 'danger')}
+        >
+          {activeSettingsTab === 'danger' && (
+            <span data-flip-id="settings-tab-pill" className="settings-tab-indicator" aria-hidden="true" />
+          )}
+          <Icons.AlertTriangle size={14} />
+          <span>Danger Zone</span>
+        </button>
       </div>
 
       {/* Global Alerts */}
       {authSuccess && (
         <div className="settings-global-alert success animate-fade-in">
-          <AnimatedShieldCheckIcon size={15} color="#34d399" />
+          <Icons.Check size={15} color="#34d399" />
           <span>{authSuccess}</span>
         </div>
       )}
@@ -578,445 +680,344 @@ export default function SettingsView({
       )}
 
       {/* ========================================================
-          SEGMENTED CATEGORY NAVIGATION (4 PILLARS) - REACTICX ANIMATED CHIPS
+          PILLAR 1: APPEARANCE & DISPLAY
          ======================================================== */}
-      <div className="settings-category-nav-bar animated-chips-wrapper">
-        <AnimatedChip
-          icon={() => <AnimatedSparkleIcon size={14} color="#38bdf8" />}
-          label="Themes"
-          mobileLabel="Themes"
-          active={activeTab === 'themes'}
-          onClick={() => setActiveTab('themes')}
-        />
-
-        <AnimatedChip
-          icon={() => <Icons.Edit3 size={14} />}
-          label="Typography"
-          mobileLabel="Type"
-          active={activeTab === 'typography'}
-          onClick={() => setActiveTab('typography')}
-        />
-
-        <AnimatedChip
-          icon={() => <Icons.Calendar size={14} />}
-          label="Schedule & Sounds"
-          mobileLabel="Schedule"
-          active={activeTab === 'schedule'}
-          onClick={() => setActiveTab('schedule')}
-        />
-
-        <AnimatedChip
-          icon={() => <Icons.Target size={14} />}
-          label="Target Exam"
-          mobileLabel="Exam"
-          active={activeTab === 'exam'}
-          onClick={() => setActiveTab('exam')}
-        />
-
-        <AnimatedChip
-          icon={() => <Icons.Cloud size={14} />}
-          label="Cloud & Sync"
-          mobileLabel="Cloud"
-          active={activeTab === 'cloud'}
-          onClick={() => setActiveTab('cloud')}
-        />
-      </div>
-
-      {/* ========================================================
-          CATEGORY 1: APPEARANCE & THEMES
-         ======================================================== */}
-      {activeTab === 'themes' && (
-        <div className="settings-pane-content fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-          
-          {/* SYSTEM TELEMETRY STRIP - CLEAN & MINIMAL, NO PULSING */}
-          <div style={{
+      {activeSettingsTab === 'appearance' && (
+      <section id="section-appearance" role="tabpanel" aria-labelledby="tab-appearance" style={{ display: 'flex', flexDirection: 'column', gap: '14px', width: '100%' }}>
+        {/* Grouped Surface: Appearance Settings */}
+        <div className="settings-ledger-surface">
+          {/* Row 1: Interface Theme & Environment with Reset Defaults utility action */}
+          <div data-ledger-item style={{
+            padding: '18px 22px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            background: 'rgba(255, 255, 255, 0.025)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '10px',
-            fontSize: '12.5px',
-            flexWrap: 'wrap',
+            flexDirection: 'column',
             gap: '14px'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                background: '#10b981',
-                flexShrink: 0
-              }} />
-              <span style={{ fontWeight: 600, color: '#f1f5f9' }}>
-                Active Theme: {currentTheme === 'neon-orchid' ? 'Neon Orchid' : 'Catalyze Obsidian Dark'}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '14px', fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+                Interface Theme &amp; Environment
               </span>
-              <span style={{ color: '#475569' }}>•</span>
-              <span style={{ color: '#94a3b8' }}>
-                Style: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>High Contrast Obsidian</strong>
-              </span>
-            </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <button
                 type="button"
-                onClick={() => onSelectTheme('dark')}
-                className="minimal-btn-secondary"
+                onClick={handleResetAppearanceDefaults}
+                className="minimal-btn-secondary settings-focus-ring"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  padding: '7px 14px',
+                  padding: '8px 14px',
+                  minHeight: '44px',
                   borderRadius: '6px',
-                  fontSize: '12px',
+                  fontSize: '11.5px',
                   fontWeight: 600
                 }}
-                title="Reset to default Obsidian Dark theme"
-              >
-                <Icons.Moon size={12} />
-                <span>Default Dark</span>
-              </button>
-            </div>
-          </div>
-
-          {/* TWO-COLUMN THEME GRID MATCHING IMAGE 3 */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
-            gap: '20px',
-            width: '100%'
-          }}>
-            {/* THEME 1: CATALYZE OBSIDIAN DARK */}
-            <div 
-              style={{
-                background: 'rgba(18, 16, 26, 0.75)',
-                border: currentTheme === 'dark' ? '1.5px solid rgba(255, 255, 255, 0.4)' : '1px solid rgba(255, 255, 255, 0.08)',
-                borderRadius: '14px',
-                padding: '24px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: '20px',
-                cursor: 'pointer'
-              }}
-              onClick={(e) => {
-                tactileClick(e);
-                onSelectTheme('dark');
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#09090b', border: '1px solid rgba(255, 255, 255, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff' }}>
-                      <Icons.Moon size={14} />
-                    </div>
-                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                      Catalyze Obsidian Dark
-                    </h4>
-                  </div>
-                  <span style={{
-                    fontSize: '10.5px',
-                    color: currentTheme === 'dark' ? '#38bdf8' : '#94a3b8',
-                    background: currentTheme === 'dark' ? 'rgba(56, 189, 248, 0.1)' : 'rgba(255, 255, 255, 0.05)',
-                    padding: '2px 8px',
-                    borderRadius: '4px',
-                    border: currentTheme === 'dark' ? '1px solid rgba(56, 189, 248, 0.25)' : '1px solid rgba(255, 255, 255, 0.1)',
-                    fontWeight: 600
-                  }}>
-                    {currentTheme === 'dark' ? 'Active' : 'Select'}
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  High-contrast deep black with silk dither depth.
-                </p>
-
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  {['#08070d', '#0f0d18', '#171424', '#8b5cf6'].map((c, i) => (
-                    <span key={i} style={{ width: '14px', height: '14px', borderRadius: '50%', background: c, border: '1px solid rgba(255, 255, 255, 0.15)' }} />
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <span>Default UI theme</span>
-                <span style={{ color: currentTheme === 'dark' ? '#38bdf8' : '#94a3b8', fontWeight: 600 }}>
-                  {currentTheme === 'dark' ? 'Current Active' : 'Click to Apply'}
-                </span>
-              </div>
-            </div>
-
-            {/* THEME 2: NEON ORCHID */}
-            <div 
-              style={{
-                background: 'rgba(18, 16, 26, 0.75)',
-                border: currentTheme === 'neon-orchid' ? '1.5px solid rgba(255, 112, 191, 0.5)' : '1px solid rgba(255, 255, 255, 0.08)',
-                borderRadius: '14px',
-                padding: '24px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: '20px',
-                cursor: 'pointer'
-              }}
-              onClick={(e) => {
-                tactileClick(e);
-                onSelectTheme('neon-orchid');
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: '#462c7d', border: '1px solid rgba(255, 112, 191, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ff70bf' }}>
-                      <Icons.Sparkles size={14} />
-                    </div>
-                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: currentTheme === 'neon-orchid' ? '#ff70bf' : '#f8fafc', letterSpacing: '-0.01em' }}>
-                      Neon Orchid
-                    </h4>
-                  </div>
-                  <span style={{
-                    fontSize: '10.5px',
-                    color: currentTheme === 'neon-orchid' ? '#ff70bf' : '#94a3b8',
-                    background: currentTheme === 'neon-orchid' ? 'rgba(255, 112, 191, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-                    padding: '2px 8px',
-                    borderRadius: '4px',
-                    border: currentTheme === 'neon-orchid' ? '1px solid rgba(255, 112, 191, 0.35)' : '1px solid rgba(255, 255, 255, 0.1)',
-                    fontWeight: 600
-                  }}>
-                    {currentTheme === 'neon-orchid' ? 'Active' : 'Select'}
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Retro space indigo, purple, and vivid rose pink gradient.
-                </p>
-
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  {['#462C7D', '#831C91', '#D552A3', '#FF70BF'].map((c, i) => (
-                    <span key={i} style={{ width: '14px', height: '14px', borderRadius: '50%', background: c, border: '1px solid rgba(255, 255, 255, 0.15)' }} />
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <span>Vibrant Focus Palette</span>
-                <span style={{ color: currentTheme === 'neon-orchid' ? '#ff70bf' : '#94a3b8', fontWeight: 600 }}>
-                  {currentTheme === 'neon-orchid' ? 'Current Active' : 'Click to Apply'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          CATEGORY 2: TYPOGRAPHY STUDIO & UI SCALING
-         ======================================================== */}
-      {activeTab === 'typography' && (
-        <div className="settings-pane-content fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-          
-          {/* SYSTEM TELEMETRY STRIP - CLEAN & MINIMAL, NO PULSING */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            background: 'rgba(255, 255, 255, 0.025)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '10px',
-            fontSize: '12.5px',
-            flexWrap: 'wrap',
-            gap: '14px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                background: '#10b981',
-                flexShrink: 0
-              }} />
-              <span style={{ fontWeight: 600, color: '#f1f5f9' }}>
-                Typeface: {selectedFont}
-              </span>
-              <span style={{ color: '#475569' }}>•</span>
-              <span style={{ color: '#94a3b8' }}>
-                Zoom: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>{fontScale}%</strong>
-              </span>
-              <span style={{ color: '#475569' }}>•</span>
-              <span style={{ color: '#94a3b8' }}>
-                Boldness: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>{boldBoost ? 'High Contrast' : 'Standard'}</strong>
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  handleFontChange('Plus Jakarta Sans');
-                  handleScaleChange('100');
-                  if (boldBoost) {
-                    setBoldBoost(false);
-                    localStorage.setItem('catalyze_bold_boost', 'false');
-                    document.documentElement.classList.remove('ui-bold-boost');
-                  }
-                }}
-                className="minimal-btn-secondary"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '7px 14px',
-                  borderRadius: '6px',
-                  fontSize: '12px',
-                  fontWeight: 600
-                }}
-                title="Reset typography settings to defaults"
+                title="Reset appearance and typography to defaults"
               >
                 <Icons.RotateCcw size={12} />
                 <span>Reset Defaults</span>
               </button>
             </div>
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
+              gap: '12px',
+              width: '100%'
+            }}>
+              {/* Theme 1: Catalyze Obsidian Dark */}
+              <button
+                type="button"
+                className="settings-focus-ring settings-tip-anchor"
+                data-tip="High-contrast deep black with silk violet dither depth"
+                title="High-contrast deep black with silk violet dither depth"
+                aria-pressed={currentTheme === 'dark'}
+                onClick={(e) => handleThemeSelect(e, 'dark', '#a855f7')}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '14px',
+                  padding: '14px 18px',
+                  minHeight: '60px',
+                  borderRadius: '10px',
+                  background: currentTheme === 'dark' ? 'linear-gradient(145deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.05) 100%)' : 'rgba(255, 255, 255, 0.025)',
+                  border: currentTheme === 'dark' ? '1.5px solid rgba(168, 85, 247, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  boxShadow: currentTheme === 'dark' ? '0 6px 20px rgba(139, 92, 246, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.15)' : 'none',
+                  cursor: 'pointer',
+                  transition: 'background 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{
+                    width: '28px',
+                    height: '28px',
+                    flexShrink: 0,
+                    borderRadius: '7px',
+                    background: '#09090b',
+                    border: currentTheme === 'dark' ? '1.5px solid var(--accent-secondary, #c084fc)' : '1px solid rgba(255, 255, 255, 0.15)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    <Icons.Moon size={14} color={currentTheme === 'dark' ? 'var(--accent-secondary, #c084fc)' : '#94a3b8'} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: currentTheme === 'dark' ? '#ffffff' : '#e2e8f0' }}>
+                      Catalyze Obsidian Dark
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} aria-hidden="true">
+                      {['#09090b', '#12101a', '#8b5cf6', '#c084fc'].map((hex) => (
+                        <span key={hex} style={{ width: '12px', height: '5px', borderRadius: '999px', background: hex, border: '1px solid rgba(255,255,255,0.14)' }} />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <span style={{
+                  flexShrink: 0,
+                  fontSize: '10.5px',
+                  color: currentTheme === 'dark' ? 'var(--accent-secondary, #c084fc)' : '#cbd5e1',
+                  background: currentTheme === 'dark' ? 'rgba(139, 92, 246, 0.18)' : 'rgba(255, 255, 255, 0.05)',
+                  border: currentTheme === 'dark' ? '1px solid rgba(168, 85, 247, 0.35)' : '1px solid rgba(255, 255, 255, 0.1)',
+                  padding: '3px 9px',
+                  borderRadius: '5px',
+                  fontWeight: 700
+                }}>
+                  {currentTheme === 'dark' ? 'Active' : 'Select'}
+                </span>
+              </button>
+
+              {/* Theme 2: Neon Orchid */}
+              <button
+                type="button"
+                className="settings-focus-ring settings-tip-anchor"
+                data-tip="Retro space indigo, purple, and vivid rose pink"
+                title="Retro space indigo, purple, and vivid rose pink"
+                aria-pressed={currentTheme === 'neon-orchid'}
+                onClick={(e) => handleThemeSelect(e, 'neon-orchid', '#ff70bf')}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '14px',
+                  padding: '14px 18px',
+                  minHeight: '60px',
+                  borderRadius: '10px',
+                  background: currentTheme === 'neon-orchid' ? 'linear-gradient(145deg, rgba(255, 112, 191, 0.16) 0%, rgba(255, 112, 191, 0.05) 100%)' : 'rgba(255, 255, 255, 0.025)',
+                  border: currentTheme === 'neon-orchid' ? '1.5px solid rgba(255, 112, 191, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  boxShadow: currentTheme === 'neon-orchid' ? '0 6px 20px rgba(255, 112, 191, 0.18)' : 'none',
+                  cursor: 'pointer',
+                  transition: 'background 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{
+                    width: '28px',
+                    height: '28px',
+                    flexShrink: 0,
+                    borderRadius: '7px',
+                    background: '#2e1065',
+                    border: currentTheme === 'neon-orchid' ? '1.5px solid #ff70bf' : '1px solid rgba(255, 255, 255, 0.15)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    <Icons.Sparkles size={14} color="#ff70bf" />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: currentTheme === 'neon-orchid' ? '#ff70bf' : '#e2e8f0' }}>
+                      Neon Orchid
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} aria-hidden="true">
+                      {['#0f0722', '#2e1065', '#a855f7', '#ff70bf'].map((hex) => (
+                        <span key={hex} style={{ width: '12px', height: '5px', borderRadius: '999px', background: hex, border: '1px solid rgba(255,255,255,0.14)' }} />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <span style={{
+                  flexShrink: 0,
+                  fontSize: '10.5px',
+                  color: currentTheme === 'neon-orchid' ? '#ff70bf' : '#cbd5e1',
+                  background: currentTheme === 'neon-orchid' ? 'rgba(255, 112, 191, 0.15)' : 'rgba(255, 255, 255, 0.05)',
+                  border: currentTheme === 'neon-orchid' ? '1px solid rgba(255, 112, 191, 0.3)' : '1px solid rgba(255, 255, 255, 0.1)',
+                  padding: '3px 9px',
+                  borderRadius: '5px',
+                  fontWeight: 700
+                }}>
+                  {currentTheme === 'neon-orchid' ? 'Active' : 'Select'}
+                </span>
+              </button>
+            </div>
           </div>
 
-          {/* TWO-COLUMN GRID MATCHING IMAGE 3 */}
+          <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.07)' }} />
+
+          {/* Typography Studio & UI Scaling Header */}
+          <div data-ledger-item style={{
+            padding: '16px 22px 2px 22px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2px'
+          }}>
+            <span style={{
+              fontSize: '14px',
+              fontWeight: 700,
+              color: '#f8fafc',
+              letterSpacing: '-0.01em'
+            }}>
+              Typography Studio &amp; UI Scaling
+            </span>
+          </div>
+
+          {/* Two-Column Studio Layout across 100% width */}
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
             gap: '20px',
+            padding: '14px 22px 22px 22px',
             width: '100%'
           }}>
-            {/* CARD 1: FONT FAMILY SELECTION */}
-            <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                    Interface Font Family
-                  </h4>
-                  <span style={{ fontSize: '10.5px', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.1)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(56, 189, 248, 0.25)', fontWeight: 600 }}>
-                    Active: {selectedFont}
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Select typeface for all study modules, daily logs, and analytics.
-                </p>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '10px' }}>
-                  {FONTS.map((f) => {
-                    const isSelected = selectedFont === f.id;
-                    return (
-                      <div
-                        key={f.id}
-                        onClick={() => handleFontChange(f.id)}
-                        role="button"
-                        tabIndex={0}
-                        style={{
-                          cursor: 'pointer',
-                          padding: '12px 14px',
-                          background: isSelected ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
-                          border: isSelected ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                          borderRadius: '8px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '4px',
-                          transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)'
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '13px', fontWeight: 600, color: isSelected ? '#ffffff' : '#cbd5e1', fontFamily: f.id }}>
-                            {f.label}
-                          </span>
-                          {isSelected && (
-                            <span style={{ color: '#38bdf8' }}>
-                              <Icons.Check size={12} />
-                            </span>
-                          )}
-                        </div>
-                        <span style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.3 }}>
-                          {f.sub}
-                        </span>
-                        <span style={{ fontSize: '11px', fontFamily: f.id, color: isSelected ? '#38bdf8' : '#64748b', marginTop: '2px' }}>
-                          Aa Bb Gg 123
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+            {/* Column 1: Interface Font Family */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc' }}>
+                  Interface Font Family
+                </span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <span>Active Typeface: <strong style={{ color: '#e2e8f0', fontFamily: selectedFont }}>{selectedFont}</strong></span>
-                <span>Real-time CSS variable apply</span>
+              {/* 6 Font Cards Grid: Clean 3x2 / 2x3 / 1-col with hover tooltip */}
+              <div className="settings-fonts-grid">
+                {FONTS.map((f) => {
+                  const isSelected = selectedFont === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className="settings-focus-ring settings-tip-anchor"
+                      data-tip={f.desc}
+                      title={f.desc}
+                      aria-pressed={isSelected}
+                      onClick={() => handleFontChange(f.id)}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        padding: '14px 14px',
+                        background: isSelected 
+                          ? 'linear-gradient(145deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.05) 100%)' 
+                          : 'rgba(255, 255, 255, 0.025)',
+                        border: isSelected 
+                          ? '1.5px solid rgba(168, 85, 247, 0.65)' 
+                          : '1px solid rgba(255, 255, 255, 0.08)',
+                        borderRadius: '10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        boxShadow: isSelected 
+                          ? '0 6px 18px rgba(139, 92, 246, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.15)' 
+                          : 'none',
+                        transition: 'background 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', width: '100%' }}>
+                        <span style={{ fontSize: '12.5px', fontWeight: 700, color: isSelected ? '#ffffff' : '#cbd5e1', fontFamily: f.id, flex: 1, minWidth: 0, lineHeight: 1.25 }}>
+                          {f.label}
+                        </span>
+                        {isSelected && (
+                          <span style={{ color: 'var(--accent-secondary, #c084fc)', flexShrink: 0, display: 'inline-flex' }}>
+                            <Icons.Check size={12} />
+                          </span>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', width: '100%' }}>
+                        <span style={{
+                          fontSize: '22px',
+                          lineHeight: 1.05,
+                          fontWeight: 700,
+                          fontFamily: f.id,
+                          color: isSelected ? 'var(--accent-secondary, #c084fc)' : '#f8fafc',
+                          letterSpacing: '-0.02em'
+                        }}>
+                          {f.specimen}
+                        </span>
+                        <span style={{
+                          fontSize: '9.5px',
+                          fontWeight: 600,
+                          letterSpacing: '0.03em',
+                          textTransform: 'uppercase',
+                          color: isSelected ? 'rgba(192, 132, 252, 0.9)' : '#94a3b8',
+                          lineHeight: 1.25
+                        }}>
+                          {f.genre}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* CARD 2: UI SCALING & BOLD BOOST */}
-            <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+            {/* Column 2: UI Scaling & Legibility + Live Reading Specimen */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* Zoom Scale */}
+              <div style={{
+                padding: '14px 16px',
+                background: 'rgba(255, 255, 255, 0.02)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                borderRadius: '8px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc' }}>
                     UI Scaling &amp; Legibility
-                  </h4>
-                  <span style={{ fontSize: '10.5px', color: '#94a3b8', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>
+                  </span>
+                  <span style={{ fontSize: '11px', color: '#cbd5e1', background: 'rgba(255, 255, 255, 0.06)', padding: '1px 8px', borderRadius: '4px', fontWeight: 600 }}>
                     {fontScale}% Scale
                   </span>
                 </div>
-                <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Adjust interface density and font weight for long reading sessions.
-                </p>
 
-                {/* Scale buttons */}
-                <div style={{ marginBottom: '14px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: 600, color: '#94a3b8', marginBottom: '8px' }}>
-                    INTERFACE ZOOM
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
-                    {[
-                      { val: '90', label: '90%' },
-                      { val: '100', label: '100%' },
-                      { val: '110', label: '110%' },
-                      { val: '120', label: '120%' }
-                    ].map(s => {
-                      const isSel = fontScale === s.val;
-                      return (
-                        <button
-                          key={s.val}
-                          type="button"
-                          onClick={() => handleScaleChange(s.val)}
-                          style={{
-                            padding: '8px 10px',
-                            background: isSel ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-                            border: isSel ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(255, 255, 255, 0.07)',
-                            borderRadius: '6px',
-                            color: isSel ? '#ffffff' : '#94a3b8',
-                            fontSize: '12px',
-                            fontWeight: isSel ? 700 : 500,
-                            cursor: 'pointer',
-                            transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)'
-                          }}
-                        >
-                          {s.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                  {[
+                    { val: '90', label: '90%' },
+                    { val: '100', label: '100%' },
+                    { val: '110', label: '110%' },
+                    { val: '120', label: '120%' }
+                  ].map(s => {
+                    const isSel = fontScale === s.val;
+                    return (
+                      <button
+                        key={s.val}
+                        type="button"
+                        className="settings-focus-ring"
+                        aria-pressed={isSel}
+                        onClick={() => handleScaleChange(s.val)}
+                        style={{
+                          padding: '9px 10px',
+                          minHeight: '44px',
+                          background: isSel ? 'linear-gradient(135deg, rgba(139, 92, 246, 0.28) 0%, rgba(139, 92, 246, 0.12) 100%)' : 'rgba(255, 255, 255, 0.03)',
+                          border: isSel ? '1.5px solid rgba(168, 85, 247, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                          borderRadius: '6px',
+                          color: isSel ? '#ffffff' : '#94a3b8',
+                          fontSize: '12px',
+                          fontWeight: isSel ? 700 : 500,
+                          fontVariantNumeric: 'tabular-nums',
+                          cursor: 'pointer',
+                          transition: 'background 0.15s ease, border-color 0.15s ease, color 0.15s ease'
+                        }}
+                      >
+                        {s.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Bold Text Boost Toggle */}
@@ -1024,798 +1025,730 @@ export default function SettingsView({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '12px 14px',
-                  background: 'rgba(255, 255, 255, 0.025)',
-                  border: '1px solid rgba(255, 255, 255, 0.06)',
-                  borderRadius: '8px',
-                  marginBottom: '14px'
+                  gap: '12px',
+                  paddingTop: '10px',
+                  borderTop: '1px solid rgba(255, 255, 255, 0.05)'
                 }}>
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: '#f1f5f9' }}>
-                      Bold Text Boost
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                      Enhance letterforms for high legibility
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '11px', color: boldBoost ? '#34d399' : '#64748b', fontWeight: 600 }}>
-                      {boldBoost ? 'Enabled' : 'Standard'}
+                  <span
+                    className="settings-tip-anchor"
+                    data-tip="Increases interface font weight for sharper legibility on dark surfaces."
+                    title="Increases interface font weight for sharper legibility on dark surfaces."
+                    style={{ fontSize: '13px', fontWeight: 600, color: '#f1f5f9', cursor: 'help' }}
+                  >
+                    Bold Text Boost
+                  </span>
+                  <label className="cyber-toggle-wrap" style={{ margin: 0, flexShrink: 0 }}>
+                    <input 
+                      type="checkbox"
+                      role="switch"
+                      aria-checked={boldBoost}
+                      aria-label="Bold Text Boost"
+                      checked={boldBoost} 
+                      onChange={handleBoldBoostToggle}
+                      className="cyber-toggle-input"
+                    />
+                    <span className="cyber-toggle-track">
+                      <span className="cyber-toggle-thumb" />
                     </span>
-                    <label className="cyber-toggle-wrap" style={{ margin: 0 }}>
-                      <input 
-                        type="checkbox" 
-                        checked={boldBoost} 
-                        onChange={handleBoldBoostToggle}
-                        className="cyber-toggle-input"
-                      />
-                      <span className="cyber-toggle-track">
-                        <span className="cyber-toggle-thumb" />
-                      </span>
-                    </label>
+                  </label>
+                </div>
+              </div>
+
+              {/* Live Reading Specimen */}
+              <div 
+                data-ledger-item
+                style={{
+                  padding: '14px 16px',
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  borderRadius: '10px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#94a3b8', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                    Live Reading Specimen
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: 'var(--accent-secondary, #c084fc)', fontFamily: selectedFont, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                    <span>{selectedFont}</span>
+                    <span style={{ color: '#94a3b8' }}>{fontScale}%</span>
                   </div>
                 </div>
-
-                {/* Live Reading Specimen Preview */}
                 <div 
+                  ref={specimenContentRef}
                   style={{
-                    padding: '14px 16px',
-                    background: 'rgba(255, 255, 255, 0.025)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
+                    padding: '12px 14px',
                     borderRadius: '8px',
+                    background: 'rgba(0, 0, 0, 0.25)',
+                    border: '1px solid rgba(255, 255, 255, 0.06)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '6px'
                   }}
                 >
-                  <div ref={specimenContentRef} className="font-specimen-container" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
-                        Live Reading Specimen
-                      </span>
-                      <span style={{ fontSize: '10.5px', color: '#38bdf8', fontFamily: selectedFont, fontWeight: 600 }}>
-                        {selectedFont} • {fontScale}%
-                      </span>
-                    </div>
-                    <div style={{
-                      fontSize: '13px',
-                      color: '#f1f5f9',
-                      lineHeight: 1.5,
-                      fontFamily: selectedFont,
-                      fontWeight: boldBoost ? 700 : 400
-                    }}>
-                      CAT Quantitative Aptitude, DILR Sets &amp; Reading Comprehension.
-                    </div>
-                    <div style={{
-                      fontSize: '11px',
-                      color: '#94a3b8',
-                      fontFamily: selectedFont,
-                      fontWeight: boldBoost ? 600 : 400
-                    }}>
-                      0123456789 • α β γ • ∑ (x - μ)² / N = σ²
-                    </div>
+                  <div style={{
+                    fontSize: '16px',
+                    lineHeight: 1.25,
+                    letterSpacing: '-0.02em',
+                    color: '#ffffff',
+                    fontFamily: selectedFont,
+                    fontWeight: boldBoost ? 800 : 700
+                  }}>
+                    Precision Focus &amp; Quantitative Mastery
+                  </div>
+                  <div style={{
+                    fontSize: '12.5px',
+                    lineHeight: 1.5,
+                    color: '#cbd5e1',
+                    fontFamily: selectedFont,
+                    fontWeight: boldBoost ? 600 : 400
+                  }}>
+                    CAT Quantitative Aptitude, DILR Sets &amp; Reading Comprehension.
+                  </div>
+                  <div style={{
+                    fontSize: '11px',
+                    color: '#94a3b8',
+                    fontFamily: selectedFont,
+                    fontVariantNumeric: 'tabular-nums',
+                    fontWeight: boldBoost ? 600 : 400
+                  }}>
+                    0123456789 (x - μ)² / N = σ²
                   </div>
                 </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <span>Zoom Scale: <strong style={{ color: '#cbd5e1' }}>{fontScale}%</strong></span>
-                <span>Bold: <strong style={{ color: '#cbd5e1' }}>{boldBoost ? 'Enabled' : 'Standard'}</strong></span>
               </div>
             </div>
           </div>
         </div>
+      </section>
       )}
 
       {/* ========================================================
-          CATEGORY 3: SCHEDULE & SOUNDS
+          PILLAR 2: TARGET EXAM & SCHEDULE
          ======================================================== */}
-      {activeTab === 'schedule' && (
-        <div className="settings-pane-content fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-          
-          {/* SYSTEM TELEMETRY STRIP - CLEAN & MINIMAL, NO PULSING */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            background: 'rgba(255, 255, 255, 0.025)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '10px',
-            fontSize: '12.5px',
-            flexWrap: 'wrap',
-            gap: '14px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+      {activeSettingsTab === 'schedule' && (
+      <section id="section-schedule" role="tabpanel" aria-labelledby="tab-schedule" style={{ display: 'flex', flexDirection: 'column', gap: '14px', width: '100%' }}>
+        {/* Top Utility Bar: Single-Row Aligned Header & Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', padding: '0 2px' }}>
+          <span style={{ fontSize: '14px', fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+            Study Schedule &amp; Exam Target
+          </span>
+
+          <div className="settings-inline-date" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <ThemedDatePicker 
+              value={startDate || ""}
+              onChange={(newDate) => onUpdateStartDate && onUpdateStartDate(newDate)}
+            />
+            {daysElapsed !== null && (
               <span style={{
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                background: '#10b981',
-                flexShrink: 0
-              }} />
-              <span style={{ fontWeight: 600, color: '#f1f5f9' }}>
-                Start Date: {startDate || 'Not Set'}
+                fontSize: '11.5px',
+                fontFamily: "'JetBrains Mono', monospace",
+                fontVariantNumeric: 'tabular-nums',
+                color: '#cbd5e1',
+                padding: '0 12px',
+                minHeight: '44px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                background: 'rgba(255, 255, 255, 0.04)',
+                border: '1px solid rgba(255, 255, 255, 0.09)',
+                borderRadius: '8px',
+                fontWeight: 600,
+                whiteSpace: 'nowrap'
+              }}>
+                {daysElapsed}d Elapsed
               </span>
-              <span style={{ color: '#475569' }}>•</span>
-              <span style={{ color: '#94a3b8' }}>
-                Days Elapsed: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>{daysElapsed !== null ? `${daysElapsed}d` : '0d'}</strong>
-              </span>
-              <span style={{ color: '#475569' }}>•</span>
-              <span style={{ color: '#94a3b8' }}>
-                Goal: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>{targetDailyHours.toFixed(1)} hrs / day</strong>
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {onTriggerNotification && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    tactileClick(e);
-                    onTriggerNotification();
-                  }}
-                  className="minimal-btn-secondary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 14px',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    fontWeight: 600
-                  }}
-                  title="Trigger Demo Toast Notification"
-                >
-                  <Icons.Bell size={12} />
-                  <span>Trigger Demo Toast</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* TWO-COLUMN GRID MATCHING IMAGE 3 */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
-            gap: '20px',
-            width: '100%'
-          }}>
-            {/* CARD 1: PREPARATION BASELINE SCHEDULE */}
-            <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                    Preparation Baseline Schedule
-                  </h4>
-                  <span style={{ fontSize: '10.5px', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.1)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(56, 189, 248, 0.25)', fontWeight: 600 }}>
-                    CAT Target Window
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Set your preparation start date to calculate timeline days and pacing.
-                </p>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                  <ThemedDatePicker 
-                    value={startDate || ""}
-                    onChange={(newDate) => onUpdateStartDate && onUpdateStartDate(newDate)}
-                  />
-
-                  {daysElapsed !== null && (
-                    <span style={{
-                      fontSize: '11.5px',
-                      color: '#cbd5e1',
-                      padding: '7px 12px',
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      borderRadius: '6px',
-                      fontWeight: 600
-                    }}>
-                      {daysElapsed} Days Since Start
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <span>Cadence: Sunday Mocks • Saturday Buffer</span>
-                <span>Real-time milestone tracker</span>
-              </div>
-            </div>
-
-            {/* CARD 2: ASPIRANT OPERATING PROFILE & DAILY GOAL */}
-            <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                    Aspirant Profile &amp; Daily Goal
-                  </h4>
-                  <span style={{ fontSize: '10.5px', color: '#94a3b8', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>
-                    {selectedPersona === 'working_professional' ? 'Working Pro' : 'Student'}
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Calibrate study intensity and daily question quotas.
-                </p>
-
-                {/* Persona Selection */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px', marginBottom: '14px' }}>
-                  <div
-                    onClick={(e) => {
-                      tactileClick(e);
-                      handleSelectPersona('working_professional');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    style={{
-                      cursor: 'pointer',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      background: selectedPersona === 'working_professional' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
-                      border: selectedPersona === 'working_professional' ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '3px',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '12.5px', fontWeight: 600, color: selectedPersona === 'working_professional' ? '#ffffff' : '#cbd5e1' }}>
-                        Working Professional
-                      </span>
-                      <span style={{ fontSize: '9px', fontWeight: 700, padding: '1px 5px', borderRadius: '3px', color: '#94a3b8', background: 'rgba(255, 255, 255, 0.05)' }}>
-                        ~2.5–3.5h
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                      Evenings &amp; weekends pacing
-                    </span>
-                  </div>
-
-                  <div
-                    onClick={(e) => {
-                      tactileClick(e);
-                      handleSelectPersona('college_student');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    style={{
-                      cursor: 'pointer',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      background: selectedPersona === 'college_student' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
-                      border: selectedPersona === 'college_student' ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '3px',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '12.5px', fontWeight: 600, color: selectedPersona === 'college_student' ? '#ffffff' : '#cbd5e1' }}>
-                        Student / College Aspirant
-                      </span>
-                      <span style={{ fontSize: '9px', fontWeight: 700, padding: '1px 5px', borderRadius: '3px', color: '#94a3b8', background: 'rgba(255, 255, 255, 0.05)' }}>
-                        ~3.5–6.0h
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                      Comprehensive full-time depth
-                    </span>
-                  </div>
-                </div>
-
-                {/* Parameter Stepper & Activity Breakdown */}
-                <div style={{
-                  padding: '12px 14px',
-                  background: 'rgba(255, 255, 255, 0.025)',
-                  border: '1px solid rgba(255, 255, 255, 0.06)',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px'
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 500 }}>Daily Goal:</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleAdjustHours(-0.5)}
-                        disabled={targetDailyHours <= 1.5}
-                        style={{
-                          padding: '4px 10px',
-                          background: 'rgba(255, 255, 255, 0.05)',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
-                          borderRadius: '5px',
-                          color: '#ffffff',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: targetDailyHours <= 1.5 ? 'not-allowed' : 'pointer'
-                        }}
-                      >
-                        -0.5h
-                      </button>
-                      <strong style={{ fontSize: '13px', color: '#f1f5f9', minWidth: '85px', textAlign: 'center' }}>
-                        {targetDailyHours.toFixed(1)} hrs / day
-                      </strong>
-                      <button
-                        type="button"
-                        onClick={() => handleAdjustHours(0.5)}
-                        disabled={targetDailyHours >= 10.0}
-                        style={{
-                          padding: '4px 10px',
-                          background: 'rgba(255, 255, 255, 0.05)',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
-                          borderRadius: '5px',
-                          color: '#ffffff',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: targetDailyHours >= 10.0 ? 'not-allowed' : 'pointer'
-                        }}
-                      >
-                        +0.5h
-                      </button>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: '#64748b', paddingTop: '6px', borderTop: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                    <span>Theory <strong style={{ color: '#cbd5e1' }}>{activityBreakdown.concept}h</strong></span>
-                    <span>•</span>
-                    <span>Drills <strong style={{ color: '#cbd5e1' }}>{activityBreakdown.practice}h</strong></span>
-                    <span>•</span>
-                    <span>Analysis <strong style={{ color: '#cbd5e1' }}>{activityBreakdown.analysis}h</strong></span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <span>Selected: <strong style={{ color: '#cbd5e1' }}>{selectedPersona === 'working_professional' ? 'Working Professional' : 'Student'}</strong></span>
-                <span>{targetDailyHours.toFixed(1)}h daily target</span>
-              </div>
-            </div>
-
-            {/* CARD 3: PREPARATION TIMELINE & PACING */}
-            {(() => {
-              const activeHorizon = TIMELINE_HORIZONS.find((h) => h.id === timelineHorizon) || TIMELINE_HORIZONS[1];
-              return (
-                <div style={{
-                  background: 'rgba(18, 16, 26, 0.75)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '14px',
-                  padding: '24px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '20px'
-                }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                      <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                        Preparation Timeline &amp; Pacing
-                      </h4>
-                      <span style={{ fontSize: '10.5px', color: '#94a3b8', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>
-                        {activeHorizon.badge}
-                      </span>
-                    </div>
-                    <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                      Select study duration to calibrate daily question targets and study hours.
-                    </p>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
-                      {TIMELINE_HORIZONS.map((h) => {
-                        const isSel = timelineHorizon === h.id;
-                        const displayH = selectedPersona === 'working_professional' 
-                          ? Math.max(2.0, Number((h.dailyHours * 0.75).toFixed(1))) 
-                          : h.dailyHours;
-
-                        return (
-                          <div
-                            key={h.id}
-                            onClick={(e) => {
-                              tactileClick(e);
-                              handleSelectTimeline(h.id);
-                            }}
-                            role="button"
-                            tabIndex={0}
-                            style={{
-                              cursor: 'pointer',
-                              padding: '10px 12px',
-                              background: isSel ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
-                              border: isSel ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                              borderRadius: '8px',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '3px',
-                              transition: 'all 0.15s ease'
-                            }}
-                          >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <span style={{ fontSize: '12.5px', fontWeight: 600, color: isSel ? '#ffffff' : '#cbd5e1' }}>
-                                {h.name}
-                              </span>
-                              <span style={{
-                                fontSize: '9px',
-                                fontWeight: 700,
-                                padding: '1px 5px',
-                                borderRadius: '3px',
-                                color: isSel ? '#ffffff' : '#64748b',
-                                background: isSel ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.04)'
-                              }}>
-                                {h.badge}
-                              </span>
-                            </div>
-                            <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                              {displayH.toFixed(1)} hrs/day • {h.durationWeeks}w
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                    <span>Active Pace: <strong style={{ color: '#cbd5e1' }}>{activeHorizon.name}</strong></span>
-                    <span>{activeHorizon.dailyHours} hrs / day target</span>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* CARD 4: DAILY QUOTA TRACKING & ROLLOVER MODE */}
-            <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                    Daily Quota Tracking &amp; Rollover
-                  </h4>
-                  <span style={{ fontSize: '10.5px', color: '#94a3b8', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>
-                    {quotaRolloverMode === 'strict' ? 'Strict' : 'Rollover'}
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Define behavior when daily question targets are unfinished.
-                </p>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-                  <div 
-                    onClick={(e) => {
-                      tactileClick(e);
-                      onSelectQuotaRolloverMode && onSelectQuotaRolloverMode('strict');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    style={{
-                      cursor: 'pointer',
-                      padding: '12px',
-                      borderRadius: '8px',
-                      background: quotaRolloverMode === 'strict' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
-                      border: quotaRolloverMode === 'strict' ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: quotaRolloverMode === 'strict' ? '#ffffff' : '#cbd5e1' }}>
-                        Strict Mode
-                      </span>
-                      {quotaRolloverMode === 'strict' && <Icons.Check size={13} color="#38bdf8" />}
-                    </div>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#94a3b8', lineHeight: 1.4 }}>
-                      Quotas reset to 0 at midnight. Fresh daily start.
-                    </p>
-                  </div>
-
-                  <div 
-                    onClick={(e) => {
-                      tactileClick(e);
-                      onSelectQuotaRolloverMode && onSelectQuotaRolloverMode('rollover');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    style={{
-                      cursor: 'pointer',
-                      padding: '12px',
-                      borderRadius: '8px',
-                      background: quotaRolloverMode === 'rollover' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
-                      border: quotaRolloverMode === 'rollover' ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: quotaRolloverMode === 'rollover' ? '#ffffff' : '#cbd5e1' }}>
-                        Rollover Mode
-                      </span>
-                      {quotaRolloverMode === 'rollover' && <Icons.Check size={13} color="#38bdf8" />}
-                    </div>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#94a3b8', lineHeight: 1.4 }}>
-                      Unfinished drills roll into weekend backlog.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <span>Daily Rollover Rule</span>
-                <span style={{ color: '#cbd5e1', fontWeight: 600 }}>{quotaRolloverMode === 'strict' ? 'Fresh Daily Slate' : 'Backlog Tracking'}</span>
-              </div>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              className="minimal-btn-secondary settings-focus-ring settings-tip-anchor settings-tip-right"
+              data-tip="Re-run the initial exam & schedule setup wizard"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                minHeight: '44px',
+                borderRadius: '8px',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                whiteSpace: 'nowrap'
+              }}
+              title="Open Setup Wizard"
+            >
+              <Icons.Compass size={13} />
+              <span>Reconfigure</span>
+            </button>
           </div>
         </div>
-      )}
 
-      {/* ========================================================
-          CATEGORY 4: CLOUD ACCOUNT & PORTABILITY (DE-SLOPPED)
-         ======================================================== */}
-      {activeTab === 'cloud' && (
-        <div className="settings-pane-content fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
-          
-          {/* SYSTEM TELEMETRY STRIP */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            background: 'rgba(255, 255, 255, 0.025)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '10px',
-            fontSize: '12.5px',
-            flexWrap: 'wrap',
-            gap: '14px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                background: hasUnsyncedCloudChanges ? '#f59e0b' : '#10b981',
-                boxShadow: hasUnsyncedCloudChanges ? '0 0 8px rgba(245, 158, 11, 0.35)' : '0 0 8px rgba(16, 185, 129, 0.35)',
-                flexShrink: 0
-              }} />
-              <span style={{ fontWeight: 600, color: '#f1f5f9' }}>
-                {hasUnsyncedCloudChanges ? 'Local Changes Pending Cloud Sync' : 'All Data Stored Locally'}
-              </span>
-              <span style={{ color: '#475569' }}>•</span>
-              <span style={{ color: '#94a3b8' }}>
-                Last synced: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>{lastSyncedTimeStr || 'Current active session'}</strong>
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={onTriggerManualSync}
-                disabled={!user}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '7px 14px',
-                  borderRadius: '6px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  color: user ? '#f8fafc' : '#64748b',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: !user ? 'not-allowed' : 'pointer',
-                  opacity: !user ? 0.6 : 1,
-                  transition: 'all 0.15s ease'
-                }}
-                title={!user ? 'Sign in to sync with cloud' : 'Force cloud synchronization now'}
+        {/* Grouped Surface: Exam & Schedule Calibration */}
+        <div className="settings-ledger-surface">
+          {/* Row 1: Active Preparation Target */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 'min(100%, 220px)' }}>
+              <span
+                className="settings-ledger-title settings-tip-anchor"
+                data-tip={activeExam.targetAudience}
+                title={activeExam.targetAudience}
+                style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', cursor: 'help' }}
               >
-                <Icons.RefreshCw size={11} />
-                <span>Sync Now</span>
-              </button>
+                Active Preparation Target
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--accent-secondary, #c084fc)' }}>
+                {activeExam.name}
+              </span>
+            </div>
 
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {activeExam.sections.map((sec, idx) => (
+                <span key={idx} style={{
+                  fontSize: '11px',
+                  padding: '4px 9px',
+                  borderRadius: '5px',
+                  background: 'rgba(255, 255, 255, 0.03)',
+                  border: '1px solid rgba(255, 255, 255, 0.09)',
+                  color: '#cbd5e1'
+                }}>
+                  <strong style={{ color: sec.color, fontWeight: 700, marginRight: '4px' }}>{sec.shortName}</strong>
+                  {sec.name}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Row 2: Aspirant Operating Profile */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 'min(100%, 220px)' }}>
+              <span
+                className="settings-ledger-title settings-tip-anchor"
+                data-tip="Sets baseline daily study capacity and theory-to-practice ratio."
+                title="Sets baseline daily study capacity and theory-to-practice ratio."
+                style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', cursor: 'help' }}
+              >
+                Aspirant Operating Profile
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                onClick={onOpenDataAuditModal}
+                className="settings-focus-ring"
+                aria-pressed={selectedPersona === 'working_professional'}
+                onClick={(e) => {
+                  tactileClick(e);
+                  handleSelectPersona('working_professional');
+                }}
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '7px 14px',
-                  borderRadius: '6px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  color: '#f8fafc',
-                  fontSize: '12px',
-                  fontWeight: 600,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease'
+                  padding: '8px 14px',
+                  minHeight: '44px',
+                  borderRadius: '7px',
+                  background: selectedPersona === 'working_professional' ? 'linear-gradient(145deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.05) 100%)' : 'rgba(255, 255, 255, 0.02)',
+                  border: selectedPersona === 'working_professional' ? '1.5px solid rgba(168, 85, 247, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  boxShadow: selectedPersona === 'working_professional' ? '0 4px 14px rgba(139, 92, 246, 0.16)' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  transition: 'background 0.15s ease, border-color 0.15s ease'
                 }}
               >
-                <Icons.Activity size={11} />
-                <span>View Storage Ledger</span>
+                <span style={{ fontSize: '12.5px', fontWeight: 600, color: selectedPersona === 'working_professional' ? '#ffffff' : '#cbd5e1' }}>
+                  Working Professional
+                </span>
+                <span style={{ fontSize: '10px', color: '#cbd5e1', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                  ~3h/d
+                </span>
+                {selectedPersona === 'working_professional' && <Icons.Check size={12} color="var(--accent-secondary, #c084fc)" />}
+              </button>
+
+              <button
+                type="button"
+                className="settings-focus-ring"
+                aria-pressed={selectedPersona === 'college_student'}
+                onClick={(e) => {
+                  tactileClick(e);
+                  handleSelectPersona('college_student');
+                }}
+                style={{
+                  cursor: 'pointer',
+                  padding: '8px 14px',
+                  minHeight: '44px',
+                  borderRadius: '7px',
+                  background: selectedPersona === 'college_student' ? 'linear-gradient(145deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.05) 100%)' : 'rgba(255, 255, 255, 0.02)',
+                  border: selectedPersona === 'college_student' ? '1.5px solid rgba(168, 85, 247, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  boxShadow: selectedPersona === 'college_student' ? '0 4px 14px rgba(139, 92, 246, 0.16)' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  transition: 'background 0.15s ease, border-color 0.15s ease'
+                }}
+              >
+                <span style={{ fontSize: '12.5px', fontWeight: 600, color: selectedPersona === 'college_student' ? '#ffffff' : '#cbd5e1' }}>
+                  Student / College Aspirant
+                </span>
+                <span style={{ fontSize: '10px', color: '#cbd5e1', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                  ~5h/d
+                </span>
+                {selectedPersona === 'college_student' && <Icons.Check size={12} color="var(--accent-secondary, #c084fc)" />}
               </button>
             </div>
           </div>
 
-          {/* TWO-COLUMN SETTINGS GRID UTILIZING FULL CONTAINER SPACE */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
-            gap: '20px',
-            width: '100%'
-          }}>
+          <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.07)' }} />
 
-            {/* CARD 1: ENCRYPTED LOCAL BACKUPS */}
-            <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                    Encrypted Snapshot Backup
-                  </h4>
-                  <span style={{ fontSize: '10.5px', color: '#94a3b8', fontFamily: 'monospace', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
-                    AES-256 GCM
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 14px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Download an encrypted snapshot of your syllabus, daily practice logs, and mistake vault directly to your drive.
-                </p>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: '#64748b' }}>
-                  <span>Client-side encrypted with your master passkey</span>
-                  <span>•</span>
+          {/* Row 3: Timeline Horizon & Pace */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 'min(100%, 220px)' }}>
+              <span
+                className="settings-ledger-title settings-tip-anchor"
+                data-tip="Scales your default daily target hours across your exam runway."
+                title="Scales your default daily target hours across your exam runway."
+                style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', cursor: 'help' }}
+              >
+                Timeline Horizon &amp; Pace
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {TIMELINE_HORIZONS.map((h) => {
+                const isSel = timelineHorizon === h.id;
+                const currentH = selectedPersona === 'working_professional' 
+                  ? Math.max(2.0, Number((h.dailyHours * 0.75).toFixed(1))) 
+                  : h.dailyHours;
+
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    className="settings-focus-ring"
+                    aria-pressed={isSel}
+                    onClick={(e) => {
+                      tactileClick(e);
+                      handleSelectTimeline(h.id);
+                    }}
+                    style={{
+                      cursor: 'pointer',
+                      padding: '8px 12px',
+                      minHeight: '44px',
+                      background: isSel ? 'linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(139, 92, 246, 0.08) 100%)' : 'rgba(255, 255, 255, 0.02)',
+                      border: isSel ? '1.5px solid rgba(168, 85, 247, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                      borderRadius: '6px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      transition: 'background 0.15s ease, border-color 0.15s ease'
+                    }}
+                  >
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: isSel ? '#ffffff' : '#cbd5e1' }}>
+                      {h.name}
+                    </span>
+                    <span style={{ fontSize: '10px', color: isSel ? 'var(--accent-secondary, #c084fc)' : '#cbd5e1', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 5px', borderRadius: '4px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                      {currentH.toFixed(1)}h/d
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.07)' }} />
+
+          {/* Row 4: Daily Target Hours & Activity */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 'min(100%, 220px)' }}>
+              <span
+                className="settings-ledger-title settings-tip-anchor"
+                data-tip="Fine-tune your daily study goal in 30-minute increments."
+                title="Fine-tune your daily study goal in 30-minute increments."
+                style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', cursor: 'help' }}
+              >
+                Daily Target Hours &amp; Activity
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px', flex: '1 1 auto' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <button
                     type="button"
-                    onClick={onExport}
+                    className="settings-focus-ring"
+                    aria-label="Decrease daily target hours by 0.5h"
+                    onClick={() => handleAdjustHours(-0.5)}
+                    disabled={targetDailyHours <= 1.5}
                     style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      color: '#94a3b8',
-                      cursor: 'pointer',
-                      fontSize: '11.5px',
-                      textDecoration: 'underline'
+                      minWidth: '52px',
+                      minHeight: '44px',
+                      padding: '8px 12px',
+                      background: 'rgba(255, 255, 255, 0.07)',
+                      border: '1px solid rgba(255, 255, 255, 0.14)',
+                      borderRadius: '6px',
+                      color: targetDailyHours <= 1.5 ? '#64748b' : '#ffffff',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      fontVariantNumeric: 'tabular-nums',
+                      cursor: targetDailyHours <= 1.5 ? 'not-allowed' : 'pointer'
                     }}
-                    title="Export raw JSON without encryption"
                   >
-                    Export raw JSON
+                    -0.5h
                   </button>
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc', minWidth: '96px', textAlign: 'center', fontFamily: "'JetBrains Mono', monospace", fontVariantNumeric: 'tabular-nums', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                    {typeof customElements !== 'undefined' && 'willUpdate' in (customElements.get?.('number-flow-react')?.prototype || {}) ? (
+                      <NumberFlow value={targetDailyHours} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />
+                    ) : (
+                      <span>{targetDailyHours.toFixed(1)}</span>
+                    )}
+                    <span>hrs / day</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="settings-focus-ring"
+                    aria-label="Increase daily target hours by 0.5h"
+                    onClick={() => handleAdjustHours(0.5)}
+                    disabled={targetDailyHours >= 10.0}
+                    style={{
+                      minWidth: '52px',
+                      minHeight: '44px',
+                      padding: '8px 12px',
+                      background: 'rgba(255, 255, 255, 0.07)',
+                      border: '1px solid rgba(255, 255, 255, 0.14)',
+                      borderRadius: '6px',
+                      color: targetDailyHours >= 10.0 ? '#64748b' : '#ffffff',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      fontVariantNumeric: 'tabular-nums',
+                      cursor: targetDailyHours >= 10.0 ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    +0.5h
+                  </button>
+                </div>
+
+                {/* Clean Activity Breakdown Tags */}
+                <div style={{ display: 'flex', gap: '8px', fontSize: '11px', flexWrap: 'wrap' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(168, 85, 247, 0.28)', padding: '5px 10px', borderRadius: '5px', color: '#cbd5e1' }}>
+                    <span>Theory</span>
+                    <strong style={{ color: '#e9d5ff', fontVariantNumeric: 'tabular-nums' }}>{activityBreakdown.concept}h</strong>
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(52, 211, 153, 0.08)', border: '1px solid rgba(52, 211, 153, 0.25)', padding: '5px 10px', borderRadius: '5px', color: '#cbd5e1' }}>
+                    <span>Drills</span>
+                    <strong style={{ color: '#a7f3d0', fontVariantNumeric: 'tabular-nums' }}>{activityBreakdown.practice}h</strong>
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(251, 191, 36, 0.08)', border: '1px solid rgba(251, 191, 36, 0.25)', padding: '5px 10px', borderRadius: '5px', color: '#cbd5e1' }}>
+                    <span>Analysis</span>
+                    <strong style={{ color: '#fde68a', fontVariantNumeric: 'tabular-nums' }}>{activityBreakdown.analysis}h</strong>
+                  </span>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEncryptedModalMode('export');
-                    setIsEncryptedModalOpen(true);
-                  }}
-                  className="minimal-btn-secondary"
-                  style={{
-                    fontSize: '12px',
-                    padding: '9px 18px',
-                    borderRadius: '6px',
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                    color: '#ffffff',
-                    fontWeight: 600
-                  }}
-                >
-                  <Icons.Download size={13} />
-                  <span>Download Backup</span>
-                </button>
+              {/* Proportional Visual Allocation Bar */}
+              <div className="settings-allocation-track" style={{ maxWidth: '340px' }} aria-hidden="true">
+                <div className="settings-allocation-seg" style={{ width: `${(activityBreakdown.concept / targetDailyHours) * 100}%`, background: '#a855f7' }} />
+                <div className="settings-allocation-seg" style={{ width: `${(activityBreakdown.practice / targetDailyHours) * 100}%`, background: '#34d399' }} />
+                <div className="settings-allocation-seg" style={{ width: `${(activityBreakdown.analysis / targetDailyHours) * 100}%`, background: '#fbbf24' }} />
+              </div>
+            </div>
+          </div>
 
-                <button
-                  type="button"
-                  onClick={() => encryptedFileInputRef.current?.click()}
-                  className="minimal-btn-secondary"
-                  style={{
-                    fontSize: '12px',
-                    padding: '9px 16px',
-                    borderRadius: '6px'
-                  }}
-                >
-                  <Icons.Upload size={13} />
-                  <span>Restore Backup</span>
-                </button>
+          <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.07)' }} />
 
-                <input
-                  type="file"
-                  ref={encryptedFileInputRef}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    setSelectedEncryptedFile(file);
-                    setEncryptedModalMode('import');
-                    setIsEncryptedModalOpen(true);
-                    e.target.value = '';
-                  }}
-                  style={{ display: 'none' }}
-                  accept=".enc,.json"
-                />
-                <input type="file" ref={fileInputRef} onChange={onImport} style={{ display: 'none' }} accept=".json" />
+          {/* Row 5: Daily Quota Rollover Protocol */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 'min(100%, 220px)' }}>
+              <span
+                className="settings-ledger-title settings-tip-anchor"
+                data-tip="Strict resets unmet targets at midnight; Rollover carries missed targets into tomorrow."
+                title="Strict resets unmet targets at midnight; Rollover carries missed targets into tomorrow."
+                style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', cursor: 'help' }}
+              >
+                Daily Quota Rollover Protocol
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button 
+                type="button"
+                className="settings-focus-ring"
+                aria-pressed={quotaRolloverMode === 'strict'}
+                onClick={(e) => {
+                  tactileClick(e);
+                  if (onSelectQuotaRolloverMode) onSelectQuotaRolloverMode('strict');
+                }}
+                style={{
+                  cursor: 'pointer',
+                  padding: '8px 14px',
+                  minHeight: '44px',
+                  borderRadius: '6px',
+                  background: quotaRolloverMode === 'strict' ? 'linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(139, 92, 246, 0.08) 100%)' : 'rgba(255, 255, 255, 0.02)',
+                  border: quotaRolloverMode === 'strict' ? '1.5px solid rgba(168, 85, 247, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  transition: 'background 0.15s ease, border-color 0.15s ease'
+                }}
+              >
+                <span style={{ fontSize: '12px', fontWeight: 600, color: quotaRolloverMode === 'strict' ? '#ffffff' : '#cbd5e1' }}>
+                  Strict Mode
+                </span>
+                {quotaRolloverMode === 'strict' && <Icons.Check size={12} color="var(--accent-secondary, #c084fc)" />}
+              </button>
+
+              <button 
+                type="button"
+                className="settings-focus-ring"
+                aria-pressed={quotaRolloverMode === 'rollover'}
+                onClick={(e) => {
+                  tactileClick(e);
+                  if (onSelectQuotaRolloverMode) onSelectQuotaRolloverMode('rollover');
+                }}
+                style={{
+                  cursor: 'pointer',
+                  padding: '8px 14px',
+                  minHeight: '44px',
+                  borderRadius: '6px',
+                  background: quotaRolloverMode === 'rollover' ? 'linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(139, 92, 246, 0.08) 100%)' : 'rgba(255, 255, 255, 0.02)',
+                  border: quotaRolloverMode === 'rollover' ? '1.5px solid rgba(168, 85, 247, 0.65)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  transition: 'background 0.15s ease, border-color 0.15s ease'
+                }}
+              >
+                <span style={{ fontSize: '12px', fontWeight: 600, color: quotaRolloverMode === 'rollover' ? '#ffffff' : '#cbd5e1' }}>
+                  Rollover Mode
+                </span>
+                {quotaRolloverMode === 'rollover' && <Icons.Check size={12} color="var(--accent-secondary, #c084fc)" />}
+              </button>
+            </div>
+          </div>
+
+          <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.07)' }} />
+
+          {/* Row 6: Syllabus Breakdown & Section Targets */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '200px' }}>
+              <span className="settings-ledger-title" style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc' }}>
+                Syllabus Breakdown &amp; Section Targets
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {activeExam.sections.map((sec) => {
+                const adjQuotas = getAdjustedDailyQuotas(activeExam.id, timelineHorizon, selectedPersona);
+                const currentQuota = adjQuotas[sec.slotKey] || sec.defaultDailyQuota;
+
+                return (
+                  <div
+                    key={sec.slotKey}
+                    style={{
+                      padding: '6px 12px',
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(255, 255, 255, 0.09)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px'
+                    }}
+                  >
+                    <span style={{ fontSize: '11px', color: sec.color || 'var(--accent-secondary, #c084fc)', fontWeight: 700 }}>
+                      {sec.shortName}
+                    </span>
+                    <span style={{ fontSize: '11.5px', color: '#f1f5f9' }}>
+                      <strong style={{ fontFamily: 'monospace' }}>{currentQuota} {sec.unit}</strong>/d
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+      )}
+
+      {/* ========================================================
+          PILLAR 3: CLOUD & SYNC
+         ======================================================== */}
+      {activeSettingsTab === 'cloud' && (
+      <section id="section-cloud" role="tabpanel" aria-labelledby="tab-cloud" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', padding: '0 2px' }}>
+          <span style={{ fontSize: '14px', fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+            Backups &amp; Cross-Device Sync
+          </span>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={onTriggerManualSync}
+              disabled={!user}
+              className="minimal-btn-secondary settings-focus-ring"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                minHeight: '44px',
+                borderRadius: '6px',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                opacity: !user ? 0.6 : 1,
+                cursor: !user ? 'not-allowed' : 'pointer'
+              }}
+              title={!user ? 'Sign in to sync with cloud' : 'Force cloud synchronization now'}
+            >
+              <Icons.RefreshCw size={12} />
+              <span>Sync Now</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenDataAuditModal}
+              className="minimal-btn-secondary settings-focus-ring"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                minHeight: '44px',
+                borderRadius: '6px',
+                fontSize: '11.5px',
+                fontWeight: 600
+              }}
+            >
+              <Icons.Activity size={12} />
+              <span>Storage Ledger</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Grouped Surface: Backups & Cloud Sync */}
+        <div className="settings-ledger-surface">
+          {/* Row 1: Encrypted Snapshot Backup */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '220px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span
+                  className="settings-ledger-title settings-tip-anchor"
+                  data-tip="Export or restore a password-encrypted archive of your local study records."
+                  title="Export or restore a password-encrypted archive of your local study records."
+                  style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', cursor: 'help' }}
+                >
+                  Encrypted Snapshot Backup
+                </span>
+                <span style={{ fontSize: '10px', color: '#cbd5e1', fontFamily: 'monospace', background: 'rgba(255, 255, 255, 0.08)', padding: '2px 7px', borderRadius: '4px' }}>
+                  AES-256 GCM
+                </span>
               </div>
             </div>
 
-            {/* CARD 2: CROSS-DEVICE CLOUD SYNC */}
-            <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                    Cross-Device Cloud Sync
-                  </h4>
-                  <span style={{ fontSize: '10.5px', color: user ? '#34d399' : '#94a3b8', background: user ? 'rgba(52, 211, 153, 0.12)' : 'rgba(255, 255, 255, 0.06)', padding: '2px 8px', borderRadius: '4px', border: user ? '1px solid rgba(52, 211, 153, 0.3)' : '1px solid rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>
-                    {user ? 'Authenticated' : 'Local Standalone'}
-                  </span>
-                </div>
-                <p style={{ margin: 0, fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Connect your account to mirror your study logs, streak progress, and section percentiles across mobile and desktop.
-                </p>
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setEncryptedModalMode('export');
+                  setIsEncryptedModalOpen(true);
+                }}
+                className="minimal-btn-secondary settings-focus-ring"
+                style={{
+                  fontSize: '11.5px',
+                  padding: '8px 14px',
+                  minHeight: '44px',
+                  borderRadius: '6px',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  color: '#ffffff',
+                  fontWeight: 600
+                }}
+              >
+                <Icons.Download size={12} />
+                <span>Download Backup</span>
+              </button>
 
-              <div style={{ paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
+              <button
+                type="button"
+                onClick={() => encryptedFileInputRef.current?.click()}
+                className="minimal-btn-secondary settings-focus-ring"
+                style={{
+                  fontSize: '11.5px',
+                  padding: '8px 14px',
+                  minHeight: '44px',
+                  borderRadius: '6px'
+                }}
+              >
+                <Icons.Upload size={12} />
+                <span>Restore Backup</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onExport}
+                className="minimal-btn-secondary settings-focus-ring"
+                style={{
+                  fontSize: '11.5px',
+                  padding: '8px 14px',
+                  minHeight: '44px',
+                  borderRadius: '6px',
+                  color: '#cbd5e1'
+                }}
+                title="Export raw JSON without encryption"
+              >
+                <span>Export Raw JSON</span>
+              </button>
+
+              <input
+                type="file"
+                ref={encryptedFileInputRef}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setSelectedEncryptedFile(file);
+                  setEncryptedModalMode('import');
+                  setIsEncryptedModalOpen(true);
+                  e.target.value = '';
+                }}
+                style={{ display: 'none' }}
+                accept=".enc,.json"
+              />
+              <input type="file" ref={fileInputRef} onChange={onImport} style={{ display: 'none' }} accept=".json" />
+            </div>
+          </div>
+
+          <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.07)' }} />
+
+          {/* Row 2: Cross-Device Cloud Sync */}
+          <div data-ledger-item className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '220px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc' }}>
+                  Cross-Device Cloud Sync
+                </span>
+                <span style={{ fontSize: '10px', color: user ? '#34d399' : '#94a3b8', background: user ? 'rgba(52, 211, 153, 0.1)' : 'rgba(255, 255, 255, 0.05)', padding: '1px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                  {user ? 'Authenticated' : 'Local Standalone'}
+                </span>
+              </div>
+            </div>
+
+            <div>
               {user ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <AvatarRenderer 
                     avatar={profAvatar}
                     name={profName}
                     avatarBg={profAvatarBg}
-                    size={38}
+                    size={30}
                     status="online"
                   />
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc' }}>{user.displayName || profName}</span>
-                    <span style={{ fontSize: '11.5px', color: '#64748b' }}>{user.email}</span>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#f8fafc' }}>{user.displayName || profName}</span>
+                    <span style={{ fontSize: '10.5px', color: '#94a3b8' }}>{user.email}</span>
                   </div>
                   <button 
                     type="button" 
-                    className="minimal-btn-secondary"
+                    className="minimal-btn-secondary settings-focus-ring"
                     onClick={handleLogOut}
                     style={{
                       marginLeft: '8px',
-                      padding: '7px 14px',
+                      padding: '8px 14px',
+                      minHeight: '44px',
                       fontSize: '11.5px',
                       borderRadius: '6px'
                     }}
@@ -1825,22 +1758,23 @@ export default function SettingsView({
                   </button>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={handleGoogleAuth}
                     disabled={loading}
-                    className="minimal-btn-secondary"
+                    className="minimal-btn-secondary settings-focus-ring"
                     style={{
-                      padding: '9px 18px',
-                      fontSize: '12px',
+                      padding: '8px 14px',
+                      minHeight: '44px',
+                      fontSize: '11.5px',
                       borderRadius: '6px',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '8px'
                     }}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24">
+                    <svg width="13" height="13" viewBox="0 0 24 24">
                       <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                       <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                       <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
@@ -1852,559 +1786,233 @@ export default function SettingsView({
                   <button
                     type="button"
                     onClick={() => setShowEmailAuth(!showEmailAuth)}
+                    className="minimal-btn-secondary settings-focus-ring"
                     style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#64748b',
-                      fontSize: '11px',
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
-                      padding: '2px 0'
+                      padding: '8px 14px',
+                      minHeight: '44px',
+                      fontSize: '11.5px',
+                      borderRadius: '6px',
+                      color: '#cbd5e1'
                     }}
                   >
-                    {showEmailAuth ? 'Hide email sign-in' : 'Sign in with email'}
+                    <span>{showEmailAuth ? 'Hide Email Form' : 'Sign in with Email'}</span>
                   </button>
-
-                  {/* Collapsible Email/Password Form */}
-                  {showEmailAuth && (
-                    <div style={{
-                      marginTop: '8px',
-                      padding: '14px',
-                      background: 'rgba(255, 255, 255, 0.02)',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      borderRadius: '8px',
-                      width: '280px'
-                    }}>
-                      <div className="auth-tab-switch-row" style={{ marginBottom: '12px' }}>
-                        <button 
-                          type="button" 
-                          className={`auth-tab-btn ${!isSignUp ? 'active' : ''}`}
-                          onClick={() => setIsSignUp(false)}
-                          style={{ fontSize: '11px', padding: '4px 10px' }}
-                        >
-                          Log In
-                        </button>
-                        <button 
-                          type="button" 
-                          className={`auth-tab-btn ${isSignUp ? 'active' : ''}`}
-                          onClick={() => setIsSignUp(true)}
-                          style={{ fontSize: '11px', padding: '4px 10px' }}
-                        >
-                          Create Account
-                        </button>
-                      </div>
-
-                      <form className="cloud-auth-form" onSubmit={handleAuth}>
-                        {isSignUp && (
-                          <div className="auth-form-field" style={{ marginBottom: '8px' }}>
-                            <div className="auth-input-container">
-                              <Icons.User size={13} className="auth-icon" />
-                              <input 
-                                type="text" 
-                                placeholder="Display Name" 
-                                value={displayName}
-                                onChange={(e) => setDisplayName(e.target.value)}
-                                required
-                                style={{ fontSize: '12px' }}
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="auth-form-field" style={{ marginBottom: '8px' }}>
-                          <div className="auth-input-container">
-                            <Icons.Mail size={13} className="auth-icon" />
-                            <input 
-                              type="email" 
-                              placeholder="aspirant@gmail.com" 
-                              value={email}
-                              onChange={(e) => setEmail(e.target.value)}
-                              required
-                              style={{ fontSize: '12px' }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="auth-form-field" style={{ marginBottom: '10px' }}>
-                          <div className="auth-input-container">
-                            <Icons.Key size={13} className="auth-icon" />
-                            <input 
-                              type="password" 
-                              placeholder="••••••••" 
-                              value={password}
-                              onChange={(e) => setPassword(e.target.value)}
-                              required
-                              style={{ fontSize: '12px' }}
-                            />
-                          </div>
-                        </div>
-
-                        <button 
-                          type="submit" 
-                          className="minimal-btn-primary" 
-                          disabled={loading} 
-                          style={{ width: '100%', justifyContent: 'center', padding: '8px 12px', fontSize: '11.5px', borderRadius: '6px' }}
-                        >
-                          {loading ? 'Processing...' : (isSignUp ? 'Create & Sync' : 'Log In & Sync')}
-                        </button>
-                      </form>
-                    </div>
-                  )}
                 </div>
               )}
             </div>
           </div>
 
-            {/* CARD 3: APP BUILD, UPDATES & LEGAL */}
+          {/* Collapsible Email Auth Form */}
+          {showEmailAuth && !user && (
             <div style={{
-              background: 'rgba(18, 16, 26, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
+              padding: '16px 20px',
+              background: 'rgba(255, 255, 255, 0.015)',
+              borderTop: '1px solid rgba(255, 255, 255, 0.05)'
             }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <div style={{ fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                    CATalyze Build <span style={{ color: '#ffffff', fontWeight: 700 }}>v1.1.0</span>
-                  </div>
-                  <span style={{ fontSize: '10.5px', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.1)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(56, 189, 248, 0.25)', fontWeight: 600 }}>
-                    Stable Channel
-                  </span>
-                </div>
-                <div style={{ fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Local-first client architecture with optional end-to-end cloud persistence. Your prep logs stay private to your devices.
-                </div>
-
-                {updateStatusMsg && (
-                  <div style={{
-                    fontSize: '11.5px',
-                    padding: '8px 12px',
-                    borderRadius: '6px',
-                    marginTop: '12px',
-                    background: updateStatusMsg.type === 'success' 
-                      ? 'rgba(34, 197, 94, 0.08)' 
-                      : updateStatusMsg.type === 'error' 
-                      ? 'rgba(239, 68, 68, 0.08)' 
-                      : 'rgba(56, 189, 248, 0.08)',
-                    border: updateStatusMsg.type === 'success'
-                      ? '1px solid rgba(34, 197, 94, 0.25)'
-                      : updateStatusMsg.type === 'error'
-                      ? '1px solid rgba(239, 68, 68, 0.25)'
-                      : '1px solid rgba(56, 189, 248, 0.25)',
-                    color: updateStatusMsg.type === 'success' ? '#4ade80' : updateStatusMsg.type === 'error' ? '#f87171' : '#38bdf8'
-                  }}>
-                    {updateStatusMsg.text}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                <button
-                  type="button"
-                  onClick={handleCheckUpdateClick}
-                  disabled={checkingUpdate}
-                  className="minimal-btn-secondary"
-                  style={{
-                    padding: '8px 16px',
-                    fontSize: '11.5px',
-                    borderRadius: '6px'
-                  }}
-                  title="Check remote server for OTA app updates"
+              <div className="auth-tab-switch-row" style={{ marginBottom: '10px' }}>
+                <button 
+                  type="button" 
+                  className={`auth-tab-btn settings-focus-ring ${!isSignUp ? 'active' : ''}`}
+                  onClick={() => setIsSignUp(false)}
+                  style={{ fontSize: '11px', padding: '6px 12px', minHeight: '36px' }}
                 >
-                  <Icons.RefreshCw size={11} className={checkingUpdate ? 'animate-spin' : ''} />
-                  <span>{checkingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+                  Log In
                 </button>
-
-                {onOpenTerms && (
-                  <button
-                    type="button"
-                    onClick={onOpenTerms}
-                    className="minimal-btn-secondary"
-                    style={{
-                      padding: '8px 16px',
-                      fontSize: '11.5px',
-                      borderRadius: '6px'
-                    }}
-                    title="View Terms of Service and Privacy Policy"
-                  >
-                    <Icons.Shield size={11} />
-                    <span>Privacy &amp; Terms</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* CARD 4: DANGER ZONE (RESET) */}
-            <div style={{
-              background: 'rgba(239, 68, 68, 0.03)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              borderRadius: '14px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '20px'
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                  <div style={{ fontSize: '15px', fontWeight: 600, color: '#f87171', letterSpacing: '-0.01em' }}>
-                    Reset Preparation Progress
-                  </div>
-                  <span style={{ fontSize: '10.5px', color: '#f87171', background: 'rgba(239, 68, 68, 0.1)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(239, 68, 68, 0.25)', fontWeight: 600 }}>
-                    Destructive Action
-                  </span>
-                </div>
-                <div style={{ fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                  Irreversibly clear all local study logs, mock test scores, mistake vault entries, and restore syllabus to default.
-                </div>
-              </div>
-
-              <div style={{ paddingTop: '12px', borderTop: '1px solid rgba(239, 68, 68, 0.12)' }}>
-                <button
-                  type="button"
-                  onClick={onReset}
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    padding: '8px 18px',
-                    borderRadius: '6px',
-                    background: 'rgba(239, 68, 68, 0.12)',
-                    color: '#fca5a5',
-                    border: '1px solid rgba(239, 68, 68, 0.35)',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
+                <button 
+                  type="button" 
+                  className={`auth-tab-btn settings-focus-ring ${isSignUp ? 'active' : ''}`}
+                  onClick={() => setIsSignUp(true)}
+                  style={{ fontSize: '11px', padding: '6px 12px', minHeight: '36px' }}
                 >
-                  Reset All Progress
+                  Create Account
                 </button>
               </div>
+
+              <form className="cloud-auth-form" onSubmit={handleAuth} style={{ maxWidth: '340px' }}>
+                {isSignUp && (
+                  <div className="auth-form-field" style={{ marginBottom: '6px' }}>
+                    <div className="auth-input-container">
+                      <Icons.User size={12} className="auth-icon" />
+                      <input 
+                        type="text" 
+                        placeholder="Display Name" 
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        required
+                        style={{ fontSize: '12px' }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="auth-form-field" style={{ marginBottom: '6px' }}>
+                  <div className="auth-input-container">
+                    <Icons.Mail size={12} className="auth-icon" />
+                    <input 
+                      type="email" 
+                      placeholder="aspirant@gmail.com" 
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      style={{ fontSize: '12px' }}
+                    />
+                  </div>
+                </div>
+
+                <div className="auth-form-field" style={{ marginBottom: '8px' }}>
+                  <div className="auth-input-container">
+                    <Icons.Key size={12} className="auth-icon" />
+                    <input 
+                      type="password" 
+                      placeholder="••••••••" 
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      style={{ fontSize: '12px' }}
+                    />
+                  </div>
+                </div>
+
+                <button 
+                  type="submit" 
+                  className="minimal-btn-primary settings-focus-ring" 
+                  disabled={loading} 
+                  style={{ width: '100%', justifyContent: 'center', padding: '8px 14px', minHeight: '44px', fontSize: '12px', borderRadius: '6px' }}
+                >
+                  {loading ? 'Syncing Account...' : (isSignUp ? 'Create Account & Sync' : 'Sign In & Sync')}
+                </button>
+                <p style={{ margin: '8px 0 0', fontSize: '11px', color: '#94a3b8', lineHeight: 1.4 }}>
+                  Local data stays on your device. Signing in enables encrypted cloud backup.
+                </p>
+              </form>
             </div>
-
-          </div>
-
+          )}
         </div>
+      </section>
       )}
 
-
       {/* ========================================================
-          CATEGORY 5: TARGET EXAM & BLUEPRINT
+          PILLAR 4: SYSTEM & DANGER ZONE
          ======================================================== */}
-      {activeTab === 'exam' && (
-        <div className="settings-pane-content fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-          {(() => {
-            const activeExam = getActiveExamConfig(targetExam);
-            const activeHorizon = TIMELINE_HORIZONS.find((h) => h.id === timelineHorizon) || TIMELINE_HORIZONS[1];
-
-            return (
-              <>
-                {/* SYSTEM TELEMETRY STRIP - CLEAN & MINIMAL, NO PULSING */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '16px 20px',
-                  background: 'rgba(255, 255, 255, 0.025)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '10px',
-                  fontSize: '12.5px',
-                  flexWrap: 'wrap',
-                  gap: '14px'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <span style={{
-                      width: '7px',
-                      height: '7px',
-                      borderRadius: '50%',
-                      background: '#10b981',
-                      flexShrink: 0
-                    }} />
-                    <span style={{ fontWeight: 600, color: '#f1f5f9' }}>
-                      {activeExam.name}
-                    </span>
-                    <span style={{ color: '#475569' }}>•</span>
-                    <span style={{ color: '#94a3b8' }}>
-                      Pacing: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>{activeHorizon.name} ({activeHorizon.badge})</strong>
-                    </span>
-                    <span style={{ color: '#475569' }}>•</span>
-                    <span style={{ color: '#94a3b8' }}>
-                      Goal: <strong style={{ color: '#e2e8f0', fontWeight: 600 }}>{activeHorizon.dailyHours} hrs / day</strong>
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <button
-                      type="button"
-                      onClick={onOpenOnboarding}
-                      className="minimal-btn-secondary"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '7px 14px',
-                        borderRadius: '6px',
-                        fontSize: '12px',
-                        fontWeight: 600
-                      }}
-                      title="Open Setup Dialog"
-                    >
-                      <Icons.Sliders size={12} />
-                      <span>Open Setup Dialog</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* PRIMARY TWO-COLUMN SETTINGS GRID MATCHING IMAGE 3 */}
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))',
-                  gap: '20px',
-                  width: '100%'
-                }}>
-                  {/* CARD 1: ACTIVE PREPARATION TARGET */}
-                  <div style={{
-                    background: 'rgba(18, 16, 26, 0.75)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    borderRadius: '14px',
-                    padding: '24px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: '20px'
-                  }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                        <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                          Active Preparation Target
-                        </h4>
-                        <span style={{ fontSize: '10.5px', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.1)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(56, 189, 248, 0.25)', fontWeight: 600 }}>
-                          Active Target
-                        </span>
-                      </div>
-                      <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                        {activeExam.targetAudience}
-                      </p>
-
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {activeExam.sections.map((sec, idx) => (
-                          <span key={idx} style={{
-                            fontSize: '11px',
-                            padding: '4px 10px',
-                            borderRadius: '6px',
-                            background: 'rgba(255, 255, 255, 0.04)',
-                            border: '1px solid rgba(255, 255, 255, 0.08)',
-                            color: '#cbd5e1'
-                          }}>
-                            <strong style={{ color: sec.color, fontWeight: 700, marginRight: '5px' }}>{sec.shortName}</strong>
-                            {sec.name}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                      <button
-                        type="button"
-                        onClick={onOpenOnboarding}
-                        className="minimal-btn-secondary"
-                        style={{
-                          padding: '8px 16px',
-                          fontSize: '11.5px',
-                          borderRadius: '6px'
-                        }}
-                      >
-                        <Icons.Compass size={12} />
-                        <span>Reconfigure Exam Target</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* CARD 2: PREPARATION TIMELINE & PACING */}
-                  <div style={{
-                    background: 'rgba(18, 16, 26, 0.75)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    borderRadius: '14px',
-                    padding: '24px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: '20px'
-                  }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                        <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                          Preparation Timeline &amp; Pacing
-                        </h4>
-                        <span style={{ fontSize: '10.5px', color: '#94a3b8', background: 'rgba(255, 255, 255, 0.06)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>
-                          {activeHorizon.badge}
-                        </span>
-                      </div>
-                      <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.55 }}>
-                        Select study duration to calibrate daily question targets and study hours.
-                      </p>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
-                        {TIMELINE_HORIZONS.map((h) => {
-                          const isSel = timelineHorizon === h.id;
-                          return (
-                            <div
-                              key={h.id}
-                              onClick={() => handleSelectTimeline(h.id)}
-                              role="button"
-                              tabIndex={0}
-                              style={{
-                                cursor: 'pointer',
-                                padding: '10px 12px',
-                                background: isSel ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
-                                border: isSel ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                                borderRadius: '8px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '3px',
-                                transition: 'all 0.15s ease'
-                              }}
-                            >
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '12.5px', fontWeight: 600, color: isSel ? '#ffffff' : '#cbd5e1' }}>
-                                  {h.name}
-                                </span>
-                                <span style={{
-                                  fontSize: '9px',
-                                  fontWeight: 700,
-                                  padding: '1px 5px',
-                                  borderRadius: '3px',
-                                  color: isSel ? '#ffffff' : '#64748b',
-                                  background: isSel ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.04)'
-                                }}>
-                                  {h.badge}
-                                </span>
-                              </div>
-                              <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                {h.dailyHours} hrs/day • {h.durationWeeks}w
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                      <span>Selected: <strong style={{ color: '#cbd5e1' }}>{activeHorizon.name}</strong></span>
-                      <span>{activeHorizon.dailyHours} hrs / day target</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* SYLLABUS MODULES & TARGETS GRID - 3 COLUMNS MATCHING IMAGE 3 AESTHETIC */}
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
-                  gap: '20px',
-                  width: '100%'
-                }}>
-                  {activeExam.sections.map((sec) => {
-                    const adjQuotas = getAdjustedDailyQuotas(activeExam.id, timelineHorizon);
-                    const currentQuota = adjQuotas[sec.slotKey] || sec.defaultDailyQuota;
-
-                    return (
-                      <div
-                        key={sec.slotKey}
-                        style={{
-                          background: 'rgba(18, 16, 26, 0.75)',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
-                          borderRadius: '14px',
-                          padding: '24px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          gap: '16px'
-                        }}
-                      >
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-                            <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                              {sec.name}
-                            </h4>
-                            <span style={{ fontSize: '10.5px', color: sec.color || '#38bdf8', background: 'rgba(255, 255, 255, 0.05)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.1)', fontWeight: 600 }}>
-                              {sec.shortName}
-                            </span>
-                          </div>
-
-                          <div style={{ fontSize: '12px', color: '#94a3b8', marginBottom: '14px' }}>
-                            Daily Target: <strong style={{ color: '#f1f5f9' }}>{currentQuota} {sec.unit}</strong>
-                          </div>
-
-                          {sec.modules && sec.modules.length > 0 ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                              {sec.modules.map((m, mIdx) => {
-                                const parenIndex = m.name.indexOf('(');
-                                const cleanTitle = parenIndex !== -1 ? m.name.substring(0, parenIndex).trim() : m.name;
-
-                                return (
-                                  <div
-                                    key={mIdx}
-                                    style={{
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'space-between',
-                                      padding: '8px 12px',
-                                      background: 'rgba(255, 255, 255, 0.025)',
-                                      borderRadius: '6px',
-                                      border: '1px solid rgba(255, 255, 255, 0.05)'
-                                    }}
-                                  >
-                                    <span style={{ fontSize: '12px', color: '#e2e8f0', fontWeight: 500 }}>
-                                      {cleanTitle}
-                                    </span>
-                                    {m.targetScore && (
-                                      <span style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace' }}>
-                                        Target: {m.targetScore}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                              {sec.topics.map((top, tIdx) => {
-                                const parenIndex = top.indexOf('(');
-                                const cleanTop = parenIndex !== -1 ? top.substring(0, parenIndex).trim() : top;
-                                return (
-                                  <div
-                                    key={tIdx}
-                                    style={{
-                                      fontSize: '12px',
-                                      color: '#cbd5e1',
-                                      padding: '8px 12px',
-                                      background: 'rgba(255, 255, 255, 0.025)',
-                                      borderRadius: '6px',
-                                      border: '1px solid rgba(255, 255, 255, 0.05)'
-                                    }}
-                                  >
-                                    {cleanTop}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                          <span>{sec.modules?.length || sec.topics?.length} Modules</span>
-                          <span>{currentQuota} {sec.unit} / day</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            );
-          })()}
+      {activeSettingsTab === 'danger' && (
+      <section id="section-danger" role="tabpanel" aria-labelledby="tab-danger" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '0 2px' }}>
+          <span style={{ fontSize: '14px', fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+            Build Info &amp; Destructive Actions
+          </span>
         </div>
+
+        {/* Neutral Surface: CATalyze System Build & Legal */}
+        <div data-ledger-item className="settings-ledger-surface">
+          <div className="settings-ledger-row">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: '220px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span
+                  className="settings-ledger-title settings-tip-anchor"
+                  data-tip="Check for client updates or review local-first privacy & terms."
+                  title="Check for client updates or review local-first privacy & terms."
+                  style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', cursor: 'help' }}
+                >
+                  CATalyze Build <span style={{ color: '#ffffff', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>v1.1.0</span>
+                </span>
+                <span style={{ fontSize: '10px', color: 'var(--accent-secondary, #c084fc)', background: 'rgba(192, 132, 252, 0.12)', padding: '2px 7px', borderRadius: '4px', fontWeight: 600 }}>
+                  Stable Channel
+                </span>
+              </div>
+              {updateStatusMsg && (
+                <div style={{
+                  fontSize: '11px',
+                  padding: '6px 10px',
+                  borderRadius: '6px',
+                  marginTop: '4px',
+                  background: updateStatusMsg.type === 'success' ? 'rgba(34, 197, 94, 0.1)' : 'rgba(139, 92, 246, 0.12)',
+                  color: updateStatusMsg.type === 'success' ? '#4ade80' : 'var(--accent-secondary, #c084fc)'
+                }}>
+                  {updateStatusMsg.text}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleCheckUpdateClick}
+                disabled={checkingUpdate}
+                className="minimal-btn-secondary settings-focus-ring"
+                style={{ padding: '8px 14px', minHeight: '44px', fontSize: '11.5px', borderRadius: '6px' }}
+              >
+                <Icons.RefreshCw size={12} className={checkingUpdate ? 'animate-spin' : ''} />
+                <span>{checkingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+              </button>
+
+              {onOpenTerms && (
+                <button
+                  type="button"
+                  onClick={onOpenTerms}
+                  className="minimal-btn-secondary settings-focus-ring"
+                  style={{ padding: '8px 14px', minHeight: '44px', fontSize: '11.5px', borderRadius: '6px' }}
+                >
+                  <Icons.Shield size={12} />
+                  <span>Privacy &amp; Terms</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Dedicated Red-Accented Danger Zone Surface */}
+        <div data-ledger-item style={{
+          background: 'rgba(24, 14, 20, 0.88)',
+          border: '1px solid rgba(239, 68, 68, 0.32)',
+          boxShadow: '0 16px 40px -16px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
+          borderRadius: '14px',
+          overflow: 'hidden'
+        }}>
+          <div style={{
+            padding: '18px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '16px'
+          }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: '220px', maxWidth: '62ch' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#fca5a5' }}>
+                  Reset Preparation Progress
+                </span>
+                <span style={{ fontSize: '10px', color: '#fca5a5', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.25)', padding: '2px 7px', borderRadius: '4px', fontWeight: 600 }}>
+                  Destructive Action
+                </span>
+              </div>
+              <span style={{ fontSize: '11.5px', color: '#cbd5e1', lineHeight: 1.5 }}>
+                Irreversibly clear all local study logs, mock test scores, mistake vault entries, and restore syllabus to default.
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="settings-focus-ring"
+              onClick={onReset}
+              style={{
+                fontSize: '12px',
+                fontWeight: 600,
+                padding: '8px 16px',
+                minHeight: '44px',
+                borderRadius: '6px',
+                background: 'rgba(239, 68, 68, 0.16)',
+                color: '#fecaca',
+                border: '1px solid rgba(239, 68, 68, 0.4)',
+                cursor: 'pointer',
+                transition: 'background 0.15s ease, border-color 0.15s ease',
+                flexShrink: 0
+              }}
+            >
+              Reset All Progress
+            </button>
+          </div>
+        </div>
+      </section>
       )}
 
       {/* Zero-Knowledge Encrypted Backup Modal */}

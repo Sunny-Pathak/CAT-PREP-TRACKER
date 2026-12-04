@@ -425,7 +425,7 @@ describe('Adaptive Study Progress Engine & Quota Recovery Suite', () => {
     expect(screen.getByText(/Recovery Progress/i)).toBeDefined();
 
     // Priority bottleneck station is prominent
-    expect(screen.getByText(/Month 1 · Week 1 Drills/i)).toBeDefined();
+    expect(screen.getByText(/Month 1.*Week 1 Drills/i)).toBeDefined();
 
     // Clicking quick stepper (+5 Qs) calls onUpdateDayMetric
     const plusFiveButtons = screen.getAllByRole('button', { name: /\+5 Qs/i });
@@ -530,9 +530,8 @@ describe('Adaptive Study Progress Engine & Quota Recovery Suite', () => {
     );
 
     // Locked card should be displayed
-    expect(screen.getByText('NEXT IN LINE (PAUSED)')).toBeDefined();
-    expect(screen.getByText('Month 1 • Week 2 Regular Syllabus')).toBeDefined();
-    expect(screen.getByText(/Upcoming roadmap topics will automatically reactivate as soon as your Week 1 prerequisite quota is cleared/i)).toBeDefined();
+    expect(screen.getByText('Month 1 Week 2 Regular Syllabus')).toBeDefined();
+    expect(screen.getByText(/Paused until Week 1 quota is cleared/i)).toBeDefined();
 
     // CTA buttons to jump to bottleneck week or recovery mode
     const jumpWeek1Btn = screen.getByRole('button', { name: /Go to Week 1/i });
@@ -548,7 +547,6 @@ describe('Adaptive Study Progress Engine & Quota Recovery Suite', () => {
     // Drills stack must be locked and red-lined
     const drillsStack = container.querySelector('.drills-stack.backlog-locked-stack');
     expect(drillsStack).not.toBeNull();
-    expect(screen.getByText(/SYLLABUS LOCKED • CLEAR WEEK 1 TO ENGAGE DRILLS/i)).toBeDefined();
 
     // Clicking drill item does NOT trigger updateDayMetric
     const quantCheckBtn = container.querySelector('.drill-check-bubble');

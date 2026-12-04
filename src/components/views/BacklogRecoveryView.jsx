@@ -133,32 +133,35 @@ export default function BacklogRecoveryView({
     const activeM = propActiveMonth || 'Month 1';
     const activeW = propActiveWeek || 'Week 1';
     return (
-      <div className="backlog-recovery-view-root purity-ledger fade-in">
-        <div className="ledger-all-clear-stage">
-          <div className="ledger-monumental-symbol">
-            <Icons.CheckCircle size={44} strokeWidth={1.5} />
-          </div>
-          <h2 className="ledger-all-clear-title">
-            All Clear — Zero Active Backlogs
-          </h2>
-          <p className="ledger-all-clear-desc">
-            Your preparation is on schedule with no overdue modules. Currently progressing through <span className="ledger-accent-text">{activeM} · {activeW}</span>.
-          </p>
-          <div className="ledger-hero-actions">
-            <button
-              type="button"
-              className="ledger-action-btn primary"
-              onClick={() => onNavigateToDaily && onNavigateToDaily(activeM, activeW, 'Monday')}
-            >
-              <span>Start {activeW} Daily Drills &rarr;</span>
-            </button>
-            <button
-              type="button"
-              className="ledger-action-btn ghost"
-              onClick={onNavigateToTimeline}
-            >
-              <span>View Full Syllabus Roadmap</span>
-            </button>
+      <div className="dashboard-clean-container fade-in">
+        <div className="minimal-hero-section">
+          <div className="ledger-all-clear-stage">
+            <div className="ledger-monumental-symbol">
+              <Icons.CheckCircle size={44} strokeWidth={1.5} />
+            </div>
+            <h2 className="ledger-all-clear-title">
+              All Clear — Zero Active Backlogs
+            </h2>
+            <p className="minimal-subtext" style={{ textAlign: 'center', maxWidth: '520px', margin: '0 auto 28px' }}>
+              Your preparation is on schedule with no overdue modules. Currently progressing through <span className="ledger-accent-text">{activeM}, {activeW}</span>.
+            </p>
+            <div className="minimal-hero-actions" style={{ justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="minimal-btn-primary"
+                onClick={() => onNavigateToDaily && onNavigateToDaily(activeM, activeW, 'Monday')}
+              >
+                <span>Start {activeW} Daily Drills</span>
+                <span className="btn-arrow">&rarr;</span>
+              </button>
+              <button
+                type="button"
+                className="minimal-btn-secondary"
+                onClick={onNavigateToTimeline}
+              >
+                <span>View Full Syllabus Roadmap</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -176,7 +179,7 @@ export default function BacklogRecoveryView({
   const varcSolved = bottleneckWeekData?.varcSolved || 0;
 
   return (
-    <div className="backlog-recovery-view-root purity-ledger fade-in">
+    <div className="dashboard-clean-container fade-in">
       {/* Toast Alert */}
       {notification && (
         <div className="recovery-toast-alert">
@@ -185,71 +188,96 @@ export default function BacklogRecoveryView({
         </div>
       )}
 
-      {/* 1. Clean Minimal Hero Section */}
-      <section className="ledger-hero-stage">
-        <div className="ledger-hero-text">
-          <div className="ledger-eyebrow">
-            <span>FOUNDATION CATCH-UP</span>
-            <span className="ledger-dim-sep">·</span>
-            <span>{bottleneckMonth.toUpperCase()} · {bottleneckWeek.toUpperCase()}</span>
+      {/* 1. Elevated Editorial Hero Section (Matches Dashboard & Timeline) */}
+      <div className="minimal-hero-section">
+        <div className="minimal-hero-main">
+          <div className="minimal-hero-titles">
+            <div className="dashboard-hero-telemetry">
+              <span className="hero-progress-track" aria-hidden="true">
+                <span
+                  className="hero-progress-fill"
+                  style={{ width: `${Math.max(4, backlogClearancePct)}%` }}
+                />
+              </span>
+              <span className="dashboard-week-badge">FOUNDATION CATCH-UP</span>
+              <span className="dashboard-date-badge">{bottleneckMonth} {bottleneckWeek}</span>
+            </div>
+            <h1 className="minimal-headline">
+              BACKLOG <span className="minimal-headline-italic">Recovery</span>
+            </h1>
+            <p className="minimal-subtext">
+              {totalDeficitDrills} drills remaining to catch up to your active schedule.
+            </p>
           </div>
-          <h1 className="ledger-monumental-headline">Backlog Recovery</h1>
-          <p className="ledger-narrative-lead">
-            {totalDeficitDrills} drills remaining to catch up to your active schedule.
-          </p>
+
+          <div className="minimal-hero-actions">
+            <button
+              type="button"
+              className="minimal-btn-primary"
+              onClick={() => onNavigateToDaily && onNavigateToDaily(bottleneckMonth, bottleneckWeek, 'Monday')}
+              title="Launch daily drills for this backlog week"
+            >
+              <span>Launch {bottleneckWeek} Drills</span>
+              <span className="btn-arrow">&rarr;</span>
+            </button>
+            <button
+              type="button"
+              className="minimal-btn-secondary"
+              onClick={() => handleSwitchStrategy('mark_complete')}
+              title="Mark backlog cleared offline"
+            >
+              <span>Mark Completed Offline</span>
+            </button>
+          </div>
         </div>
 
-        {/* Hero Actions */}
-        <div className="ledger-hero-actions">
-          <button
-            type="button"
-            className="ledger-action-btn primary"
-            onClick={() => onNavigateToDaily && onNavigateToDaily(bottleneckMonth, bottleneckWeek, 'Monday')}
-            title="Launch daily drills for this backlog week"
-          >
-            <span>Launch {bottleneckWeek} Drills &rarr;</span>
-          </button>
-          <button
-            type="button"
-            className="ledger-action-btn ghost"
-            onClick={() => handleSwitchStrategy('mark_complete')}
-            title="Mark backlog cleared offline"
-          >
-            <span>Mark Completed Offline</span>
-          </button>
+        {/* 5-Metric Horizon Strip Docked Inside Hero Card */}
+        <div className="minimal-horizon-strip">
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">Recovery Progress</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val">{backlogClearancePct}</span> <span className="horizon-unit">% ({totalDeficitDrills} Left)</span>
+            </span>
+          </div>
+          <div className="horizon-divider"></div>
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">QA Deficit</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val" style={{ color: '#fda4af' }}>-{bottleneckWeekData?.deficitQuant || 0}</span> <span className="horizon-unit">Qs</span>
+            </span>
+          </div>
+          <div className="horizon-divider"></div>
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">DILR Deficit</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val" style={{ color: '#fda4af' }}>-{bottleneckWeekData?.deficitLrdi || 0}</span> <span className="horizon-unit">Sets</span>
+            </span>
+          </div>
+          <div className="horizon-divider"></div>
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">VARC Deficit</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val" style={{ color: '#fda4af' }}>-{bottleneckWeekData?.deficitVarc || 0}</span> <span className="horizon-unit">RCs</span>
+            </span>
+          </div>
+          <div className="horizon-divider"></div>
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">Concepts Done</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val">{completedSubtopics.length}</span> <span className="horizon-unit">/ {subtopicItems.length || 12}</span>
+            </span>
+          </div>
         </div>
-      </section>
+      </div>
 
-      {/* 2. Prerequisite Clearance Meter */}
-      <section className="ledger-clearance-section">
-        <div className="ledger-clearance-header">
-          <span className="ledger-clearance-label">Recovery Progress</span>
-          <span className="ledger-clearance-metric">
-            {backlogClearancePct}% Complete ({totalDeficitDrills} Remaining)
-          </span>
-        </div>
-        <div className="ledger-clearance-hairline-track">
-          <div 
-            className="ledger-clearance-hairline-fill" 
-            style={{ width: `${Math.max(2, backlogClearancePct)}%` }} 
-          />
-        </div>
-        <div className="ledger-clearance-telemetry-row">
-          <span>QA: <strong className="text-white">-{bottleneckWeekData?.deficitQuant || 0} Qs</strong></span>
-          <span className="ledger-dim-sep">·</span>
-          <span>DILR: <strong className="text-white">-{bottleneckWeekData?.deficitLrdi || 0} Sets</strong></span>
-          <span className="ledger-dim-sep">·</span>
-          <span>VARC: <strong className="text-white">-{bottleneckWeekData?.deficitVarc || 0} RCs</strong></span>
-          <span className="ledger-dim-sep">·</span>
-          <span>Concepts: <strong className="text-white">{completedSubtopics.length}/{subtopicItems.length || 12}</strong></span>
-        </div>
-      </section>
-
-      {/* 3. Core Drills */}
-      <section className="ledger-section priority-focus-section">
-        <div className="ledger-section-header">
+      {/* 2. Syllabus Drills in an Elevated Section Card */}
+      <div className="minimal-section-card">
+        <div className="minimal-section-header">
           <div>
-            <h2 className="ledger-section-title">{bottleneckMonth} · {bottleneckWeek} Drills</h2>
+            <h2 className="minimal-section-title">{bottleneckMonth} — {bottleneckWeek} Drills</h2>
+            <p className="minimal-subtext" style={{ fontSize: '12.5px', marginTop: '3px' }}>
+              Targeted practice blocks to systematically clear active subject deficits
+            </p>
           </div>
           <button
             type="button"
@@ -264,159 +292,164 @@ export default function BacklogRecoveryView({
         <div className="ledger-drill-rows">
           {/* Quant Row */}
           <div className="ledger-drill-row">
-            <div className="ledger-drill-id">01</div>
             <div className="ledger-drill-info">
               <div className="ledger-drill-name">
                 <Icons.Calculator size={15} />
                 <span>Quantitative Aptitude</span>
               </div>
               <div className="ledger-drill-meta">
-                Target: {quantTarget} Qs · Solved: {quantSolved}
+                Target: {quantTarget} Qs / Solved: {quantSolved}
               </div>
             </div>
-            <div className="ledger-drill-deficit">
-              <span>-{bottleneckWeekData?.deficitQuant || 18} Qs</span>
-            </div>
-            <div className="ledger-drill-steppers">
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('quant', -5)}
-                aria-label="-5 Qs"
-              >
-                -5
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('quant', -1)}
-                aria-label="-1 Q"
-              >
-                -1
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('quant', 1)}
-                aria-label="+1 Q"
-              >
-                +1
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('quant', 5)}
-                aria-label="+5 Qs"
-              >
-                +5 Qs
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('quant', 10)}
-                aria-label="+10 Qs"
-              >
-                +10
-              </button>
+            <div className="ledger-drill-actions">
+              <div className="ledger-drill-deficit">
+                <span>-{bottleneckWeekData?.deficitQuant || 18} Qs</span>
+              </div>
+              <div className="ledger-drill-steppers">
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('quant', -5)}
+                  aria-label="-5 Qs"
+                >
+                  -5
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('quant', -1)}
+                  aria-label="-1 Q"
+                >
+                  -1
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('quant', 1)}
+                  aria-label="+1 Q"
+                >
+                  +1
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('quant', 5)}
+                  aria-label="+5 Qs"
+                >
+                  +5 Qs
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('quant', 10)}
+                  aria-label="+10 Qs"
+                >
+                  +10
+                </button>
+              </div>
             </div>
           </div>
 
           {/* DILR Row */}
           <div className="ledger-drill-row">
-            <div className="ledger-drill-id">02</div>
             <div className="ledger-drill-info">
               <div className="ledger-drill-name">
                 <Icons.Puzzles size={15} />
-                <span>DILR Selection Engine</span>
+                <span>Data Interpretation & Logical Reasoning</span>
               </div>
               <div className="ledger-drill-meta">
-                Target: {lrdiTarget} Sets · Solved: {lrdiSolved}
+                Target: {lrdiTarget} Sets / Solved: {lrdiSolved}
               </div>
             </div>
-            <div className="ledger-drill-deficit">
-              <span>-{bottleneckWeekData?.deficitLrdi || 4} Sets</span>
-            </div>
-            <div className="ledger-drill-steppers">
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('lrdi', -1)}
-                aria-label="-1 Set"
-              >
-                -1
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('lrdi', 1)}
-                aria-label="+1 Set"
-              >
-                +1 Set
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('lrdi', 2)}
-                aria-label="+2 Sets"
-              >
-                +2 Sets
-              </button>
+            <div className="ledger-drill-actions">
+              <div className="ledger-drill-deficit">
+                <span>-{bottleneckWeekData?.deficitLrdi || 4} Sets</span>
+              </div>
+              <div className="ledger-drill-steppers">
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('lrdi', -1)}
+                  aria-label="-1 Set"
+                >
+                  -1
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('lrdi', 1)}
+                  aria-label="+1 Set"
+                >
+                  +1 Set
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('lrdi', 2)}
+                  aria-label="+2 Sets"
+                >
+                  +2 Sets
+                </button>
+              </div>
             </div>
           </div>
 
           {/* VARC Row */}
           <div className="ledger-drill-row">
-            <div className="ledger-drill-id">03</div>
             <div className="ledger-drill-info">
               <div className="ledger-drill-name">
                 <Icons.BookOpen size={15} />
-                <span>Dialectical VARC</span>
+                <span>Verbal Ability & Reading Comprehension</span>
               </div>
               <div className="ledger-drill-meta">
-                Target: {varcTarget} RCs · Solved: {varcSolved}
+                Target: {varcTarget} RCs / Solved: {varcSolved}
               </div>
             </div>
-            <div className="ledger-drill-deficit">
-              <span>-{bottleneckWeekData?.deficitVarc || 4} RCs</span>
-            </div>
-            <div className="ledger-drill-steppers">
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('varc', -1)}
-                aria-label="-1 RC"
-              >
-                -1
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('varc', 1)}
-                aria-label="+1 RC"
-              >
-                +1 RC
-              </button>
-              <button
-                type="button"
-                className="ledger-step-btn"
-                onClick={() => handleIncrementDrill('varc', 2)}
-                aria-label="+2 RCs"
-              >
-                +2 RCs
-              </button>
+            <div className="ledger-drill-actions">
+              <div className="ledger-drill-deficit">
+                <span>-{bottleneckWeekData?.deficitVarc || 4} RCs</span>
+              </div>
+              <div className="ledger-drill-steppers">
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('varc', -1)}
+                  aria-label="-1 RC"
+                >
+                  -1
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('varc', 1)}
+                  aria-label="+1 RC"
+                >
+                  +1 RC
+                </button>
+                <button
+                  type="button"
+                  className="ledger-step-btn"
+                  onClick={() => handleIncrementDrill('varc', 2)}
+                  aria-label="+2 RCs"
+                >
+                  +2 RCs
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* 5. Lower Split: Foundational Syllabus Index & Strategy */}
-      <section className="ledger-lower-grid">
-        {/* Left: Prerequisite Concepts (Clean document list) */}
-        <div className="ledger-column">
-          <div className="ledger-column-head">
+      {/* 3. Lower 2-Column Split Housed in Cards */}
+      <div className="recovery-lower-grid">
+        {/* Left: Concept Checklist Card */}
+        <div className="minimal-section-card recovery-column-card">
+          <div className="minimal-section-header">
             <div>
-              <h3 className="ledger-column-title">Concept Checklist</h3>
-              <p className="ledger-column-sub">{bottleneckWeek} topics:</p>
+              <h3 className="minimal-section-title">Concept Checklist</h3>
+              <p className="minimal-subtext" style={{ fontSize: '12px', marginTop: '2px' }}>
+                {bottleneckWeek} Core Topics
+              </p>
             </div>
             <span className="ledger-count-tag">
               {completedSubtopics.length}/{subtopicItems.length || 12} Done
@@ -443,13 +476,18 @@ export default function BacklogRecoveryView({
           </div>
         </div>
 
-        {/* Right: Recovery Schedule */}
-        <div className="ledger-column">
-          <div className="ledger-column-head">
+        {/* Right: Recovery Pacing Card */}
+        <div className="minimal-section-card recovery-column-card">
+          <div className="minimal-section-header">
             <div>
-              <h3 className="ledger-column-title">Recovery Pacing</h3>
-              <p className="ledger-column-sub">Choose daily or weekend distribution:</p>
+              <h3 className="minimal-section-title">Recovery Pacing</h3>
+              <p className="minimal-subtext" style={{ fontSize: '12px', marginTop: '2px' }}>
+                Distribution model
+              </p>
             </div>
+            <span className="ledger-count-tag">
+              {activeStrategy === 'catch_up_blitz' ? 'Daily Spread' : activeStrategy === 'weekend_sprint' ? 'Weekend Sprint' : activeStrategy === 'schedule_shift' ? 'Buffer Week' : 'High-Yield'}
+            </span>
           </div>
 
           <div className="ledger-strategy-list">
@@ -460,10 +498,10 @@ export default function BacklogRecoveryView({
             >
               <div className="ledger-strategy-top">
                 <span className="ledger-strategy-name">Daily Spread (+18 QA/day)</span>
-                <span className="ledger-active-badge">ACTIVE</span>
+                {activeStrategy === 'catch_up_blitz' && <span className="ledger-active-badge">ACTIVE</span>}
               </div>
               <p className="ledger-strategy-desc">
-                Distributes remaining drills across 7 upcoming days without altering roadmap.
+                Spread remaining drills across 7 upcoming days without altering roadmap pace.
               </p>
             </button>
 
@@ -477,7 +515,7 @@ export default function BacklogRecoveryView({
                 {activeStrategy === 'weekend_sprint' && <span className="ledger-active-badge">ACTIVE</span>}
               </div>
               <p className="ledger-strategy-desc">
-                Allocates 4-hour practice blocks on Saturday and Sunday.
+                Consolidated 4-hour intensive blocks on Saturday and Sunday.
               </p>
             </button>
 
@@ -491,7 +529,7 @@ export default function BacklogRecoveryView({
                 {activeStrategy === 'schedule_shift' && <span className="ledger-active-badge">ACTIVE</span>}
               </div>
               <p className="ledger-strategy-desc">
-                Pauses regular syllabus progression for 7 days to clear this backlog.
+                Pause syllabus progression for 7 days to fully clear deficit.
               </p>
             </button>
 
@@ -505,12 +543,12 @@ export default function BacklogRecoveryView({
                 {activeStrategy === 'pareto_triage' && <span className="ledger-active-badge">ACTIVE</span>}
               </div>
               <p className="ledger-strategy-desc">
-                Prioritizes high-weightage CAT questions first.
+                Prioritize high-weightage CAT questions first.
               </p>
             </button>
           </div>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

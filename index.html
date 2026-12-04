@@ -13,6 +13,20 @@
     <meta property="og:title" content="CATalyze — CAT Preparation Cockpit" />
     <meta property="og:description" content="Track daily drills, syllabus milestones, percentile benchmarks, and focus sprints with live cloud sync." />
     <meta property="og:type" content="website" />
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-VPEBJJWF8Y"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+
+      gtag('config', 'G-VPEBJJWF8Y', {
+        anonymize_ip: true,
+        allow_google_signals: false,
+        allow_ad_personalization_signals: false,
+        restricted_data_processing: true
+      });
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preload" href="/fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -28,6 +42,11 @@
             document.documentElement.style.zoom = r;
             document.documentElement.style.setProperty('--ui-font-scale', r);
             document.documentElement.style.fontSize = (14 * r) + 'px';
+          }
+          var f = localStorage.getItem('catalyze_font_choice') || localStorage.getItem('aspiranto_font_choice');
+          if (f) {
+            document.documentElement.style.setProperty('--font-sans', "'" + f + "', -apple-system, BlinkMacSystemFont, sans-serif");
+            document.documentElement.style.setProperty('--font-display', "'" + f + "', -apple-system, BlinkMacSystemFont, sans-serif");
           }
         } catch (e) {}
       })();

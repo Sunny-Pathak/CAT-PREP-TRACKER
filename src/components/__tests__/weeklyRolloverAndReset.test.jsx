@@ -42,7 +42,7 @@ describe('Weekly Rollover, Data Isolation & Reset Functionality', () => {
     );
 
     // In Week 2, syllabus header should indicate Week 2
-    expect(screen.getByText(/Month 1 • Week 2/i)).toBeDefined();
+    expect(screen.getByTitle(/Week 2/i)).toBeDefined();
 
     // In Week 2 Monday, 0/3 quotas cleared should be displayed by default (QA, DILR, VARC)
     expect(screen.getByText('0 / 3')).toBeDefined();

@@ -57,9 +57,32 @@ export default function AspirantProfileCard({
   const rank = profile?.rank;
   const percentile = profile?.percentile ?? profile?.basePercentile;
 
-  const totalQuant = tracker?.totals?.quant || profile?.quant || (profile?.subject === 'QUANT' ? Math.round(solvedQs * 0.6) : Math.round(solvedQs * 0.4));
-  const totalLrdi = tracker?.totals?.lrdi || profile?.lrdi || (profile?.subject === 'DILR' ? Math.round(solvedQs * 0.5) : Math.round(solvedQs * 0.3));
-  const totalVarc = tracker?.totals?.varc || profile?.varc || (profile?.subject === 'VARC' ? Math.round(solvedQs * 0.55) : Math.round(solvedQs * 0.3));
+  const calculatedTotals = useMemo(() => {
+    if (tracker?.totals) return tracker.totals;
+    const tr = tracker?.tracker || tracker;
+    if (tr && typeof tr === 'object') {
+      let q = 0, l = 0, v = 0;
+      for (const mKey of Object.keys(tr)) {
+        if (Array.isArray(tr[mKey])) {
+          tr[mKey].forEach(w => {
+            if (Array.isArray(w?.days)) {
+              w.days.forEach(d => {
+                q += Number(d.quantCount) || 0;
+                l += Number(d.lrdiCount) || 0;
+                v += Number(d.varcCount) || 0;
+              });
+            }
+          });
+        }
+      }
+      if (q > 0 || l > 0 || v > 0) return { quant: q, lrdi: l, varc: v };
+    }
+    return null;
+  }, [tracker]);
+
+  const totalQuant = calculatedTotals?.quant || tracker?.totals?.quant || profile?.quant || (profile?.subject === 'QUANT' ? Math.round(solvedQs * 0.6) : Math.round(solvedQs * 0.4));
+  const totalLrdi = calculatedTotals?.lrdi || tracker?.totals?.lrdi || profile?.lrdi || (profile?.subject === 'DILR' ? Math.round(solvedQs * 0.5) : Math.round(solvedQs * 0.3));
+  const totalVarc = calculatedTotals?.varc || tracker?.totals?.varc || profile?.varc || (profile?.subject === 'VARC' ? Math.round(solvedQs * 0.55) : Math.round(solvedQs * 0.3));
   const grandTargets = { quant: 2500, lrdi: 500, varc: 500 };
 
   // Equipped Cosmetics
@@ -257,16 +280,14 @@ export default function AspirantProfileCard({
           <div className="horizon-stat-item">
             <span className="horizon-stat-lbl">Percentile Target</span>
             <span className="horizon-stat-val" style={{ color: 'var(--accent-color)' }}>
-              {percentile ? `${percentile}%ile` : '99.0+%ile'}
+              {percentile ? `${percentile}%ile` : '99.0%ile'}
             </span>
           </div>
         </div>
       )}
 
-      {/* Peer Sub-Tabs */}
-      {!isSelf && (
-        <>
-          <div className="panoramic-tab-nav font-mono">
+      {/* Operative Sub-Tabs */}
+      <div className="panoramic-tab-nav font-mono">
             <button
               type="button"
               className={`panoramic-nav-pill ${activeTab === 'trackers' ? 'active' : ''}`}
@@ -386,9 +407,7 @@ export default function AspirantProfileCard({
                 </div>
               </div>
             )}
-          </div>
-        </>
-      )}
+      </div>
     </div>
   );
 }

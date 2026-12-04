@@ -39,6 +39,7 @@ import ActivityNotificationToast from './components/ui/ActivityNotificationToast
 import { checkForAppUpdate } from './utils/versionCheck';
 import { audioEngine } from './utils/audioUtils';
 import { calculateUserBadges } from './utils/badgeUtils';
+import { useViewTimeTracker } from './utils/analytics';
 import CookieConsentBanner from './components/ui/CookieConsentBanner';
 import LiquidIntroLoader from './components/ui/LiquidIntroLoader';
 import { getAdjustedDailyQuotas, getTimelineHorizon } from './config/examConfig';
@@ -289,6 +290,7 @@ export default function App() {
     return getTimelineHorizon(state.settings?.timelineHorizon || '16_weeks');
   }, [state.settings?.timelineHorizon]);
   const [activeTab, setActiveTab] = useState('dashboard');
+  useViewTimeTracker(activeTab);
   const [theme, setTheme] = useState(state.settings?.theme || 'dark');
   const [showThemeToast, setShowThemeToast] = useState(false);
   const [unlockedThemes, setUnlockedThemes] = useState(() => getUnlockedThemes());
@@ -306,6 +308,15 @@ export default function App() {
       }
       return prev;
     });
+
+    try {
+      const savedFont = localStorage.getItem('catalyze_font_choice') || localStorage.getItem('aspiranto_font_choice');
+      if (savedFont) {
+        document.documentElement.style.setProperty('--font-sans', `'${savedFont}', -apple-system, BlinkMacSystemFont, sans-serif`);
+        document.documentElement.style.setProperty('--font-display', `'${savedFont}', -apple-system, BlinkMacSystemFont, sans-serif`);
+        document.body.style.fontFamily = `'${savedFont}', -apple-system, BlinkMacSystemFont, sans-serif`;
+      }
+    } catch (e) {}
   }, []);
 
   const [checkpointWeekData, setCheckpointWeekData] = useState(null);
@@ -2698,7 +2709,6 @@ export default function App() {
             onClick={() => setActiveTab('dashboard')} 
             ariaLabel="Dashboard"
             tooltipTitle="Dashboard"
-            tooltipTag="OVERVIEW"
           >
             <Icons.Home />
           </DockItem>
@@ -2708,7 +2718,6 @@ export default function App() {
             onClick={() => setActiveTab('timeline')} 
             ariaLabel="Study Plan"
             tooltipTitle="Study Plan"
-            tooltipTag={`${activeTimelineHorizon.durationWeeks}-WK CURRICULUM`}
           >
             <Icons.Plan />
           </DockItem>
@@ -2718,17 +2727,10 @@ export default function App() {
             onClick={() => setActiveTab('timer')} 
             ariaLabel="Focus & Study Timer"
             tooltipTitle={timerState?.isRunning ? `Timer Active (${Math.floor((timerState.secondsLeft || 0) / 60)}m)` : "Study Timer"}
-            tooltipTag={timerState?.isRunning ? `${timerState.subject || 'FOCUS'} RUNNING` : "FOCUS SUITE"}
             className={timerState?.isRunning ? 'dock-timer-running' : ''}
           >
             <div className="dock-timer-icon-wrap">
               <Icons.Timer />
-              {timerState?.isRunning && (
-                <span className="dock-timer-active-badge" title="Focus session running" aria-hidden="true">
-                  <span className="dock-timer-ping" />
-                  <span className="dock-timer-dot" />
-                </span>
-              )}
             </div>
           </DockItem>
 
@@ -2739,7 +2741,6 @@ export default function App() {
               onClick={() => setActiveTab('recovery')} 
               ariaLabel="Backlog Recovery"
               tooltipTitle="Backlog Recovery"
-              tooltipTag={`${overallBacklog.totalDeficitDrills} PENDING Qs`}
               className="dock-item-backlog"
             >
               <Icons.Zap size={20} color={activeTab === 'recovery' ? '#f59e0b' : '#94a3b8'} />
@@ -2751,7 +2752,6 @@ export default function App() {
             onClick={() => setActiveTab('daily')} 
             ariaLabel="Daily Drills"
             tooltipTitle="Daily Drills"
-            tooltipTag={todayObjectivesTelemetry.left === 0 ? "ALL COMPLETED" : `${todayObjectivesTelemetry.total} OBJS • ${todayObjectivesTelemetry.left} LEFT`}
           >
             <Icons.Drills />
           </DockItem>
@@ -2761,7 +2761,6 @@ export default function App() {
             onClick={() => setActiveTab('mocks')} 
             ariaLabel="Mock Tests"
             tooltipTitle="Mock Tests"
-            tooltipTag="BENCHMARKS"
           >
             <Icons.Mocks />
           </DockItem>
@@ -2771,7 +2770,6 @@ export default function App() {
             onClick={() => setActiveTab('errors')} 
             ariaLabel="Error Log"
             tooltipTitle="Error Log"
-            tooltipTag="AUDIT MISTAKES"
           >
             <Icons.Errors />
           </DockItem>
@@ -2781,7 +2779,6 @@ export default function App() {
             onClick={() => setActiveTab('profile')} 
             ariaLabel="Aspirant Profile"
             tooltipTitle="Aspirant Profile"
-            tooltipTag="IDENTITY & BENCHMARKS"
           >
             <Icons.User size={20} />
           </DockItem>
@@ -2791,7 +2788,6 @@ export default function App() {
             onClick={() => setActiveTab('settings')} 
             ariaLabel="Application Settings"
             tooltipTitle="Settings"
-            tooltipTag="PREFERENCES"
           >
             <Icons.Settings />
           </DockItem>
@@ -3118,7 +3114,6 @@ export default function App() {
             className={`mobile-dock-btn ${(timerState?.isRunning || timerState?.isPaused) ? 'timer-is-active' : ''}`}
           >
             <Icons.Timer size={20} />
-            {(timerState?.isRunning || timerState?.isPaused) && <span className="nav-timer-live-pip"></span>}
           </DockItem>
 
           <DockItem 

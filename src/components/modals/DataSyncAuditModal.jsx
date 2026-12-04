@@ -120,7 +120,7 @@ export default function DataSyncAuditModal({
         <div className="audit-modal-header">
           <div className="audit-header-title-wrap">
             <div className="audit-header-icon-box">
-              <AnimatedRadarBeaconIcon size={20} color="var(--accent-color, #38bdf8)" />
+              <AnimatedRadarBeaconIcon size={20} color="var(--accent-secondary, #c084fc)" />
             </div>
             <div>
               <div className="audit-modal-eyebrow font-mono">SYSTEM AUDIT & DATA LEDGER</div>
@@ -220,14 +220,14 @@ export default function DataSyncAuditModal({
                   <div className="audit-card-label font-mono">CLOUD SYNC STATUS</div>
                   <div className="audit-card-val-row">
                     <span className="audit-status-indicator-wrap">
-                      <span className={`audit-status-dot ${hasUnsyncedCloudChanges ? 'is-pending' : 'is-synced'}`} />
+                      <span className={`audit-status-dot ${!user ? 'is-local' : hasUnsyncedCloudChanges ? 'is-pending' : 'is-synced'}`} />
                       <span className="audit-card-val">
-                        {hasUnsyncedCloudChanges ? 'Pending Cloud Flush' : 'Cloud Replica Synced'}
+                        {!user ? 'Local Mode Only' : hasUnsyncedCloudChanges ? 'Pending Cloud Flush' : 'Cloud Replica Synced'}
                       </span>
                     </span>
                   </div>
                   <div className="audit-card-sub font-mono">
-                    Last sync: {lastSyncedTimeStr || 'Initial Session'}
+                    {!user ? 'Sign in to enable cloud sync' : `Last sync: ${lastSyncedTimeStr || 'Initial Session'}`}
                   </div>
                 </div>
 
@@ -248,9 +248,11 @@ export default function DataSyncAuditModal({
                 <div className="audit-sync-info">
                   <span className="audit-sync-title">Cloud Synchronization Queue</span>
                   <span className="audit-sync-desc">
-                    {hasUnsyncedCloudChanges 
-                      ? 'Local modifications have occurred and will auto-sync shortly, or you can flush immediately.'
-                      : 'All local study progress, mock scores, and error cards match the cloud replica.'}
+                    {!user
+                      ? 'You are in Guest Mode. Sign in under Cloud & Sync to replicate your local progress across devices.'
+                      : hasUnsyncedCloudChanges 
+                        ? 'Local modifications have occurred and will auto-sync shortly, or you can flush immediately.'
+                        : 'All local study progress, mock scores, and error cards match the cloud replica.'}
                   </span>
                 </div>
                 <button
@@ -280,7 +282,7 @@ export default function DataSyncAuditModal({
             <div className="audit-pane fade-in">
               <div className="audit-inventory-intro">
                 <p>
-                  CATalyze is built on a <strong>privacy-first, zero-telemetry policy</strong>. We never sell data, never inject tracking beacons, and collect strictly what is required to track your CAT exam preparation.
+                  CATalyze is built on a <strong>local-first privacy architecture</strong>. We never sell your data, never run ad trackers, and store your study records directly on your device.
                 </p>
               </div>
 
@@ -354,18 +356,18 @@ export default function DataSyncAuditModal({
                   <span className="audit-inv-badge font-mono">Necessary</span>
                 </div>
 
-                {/* Item 5: Zero Telemetry Guarantee */}
+                {/* Item 5: Zero Ad Tracking Guarantee */}
                 <div className="audit-inventory-row zero-telemetry-row">
                   <div className="audit-inv-icon" style={{ color: '#34d399' }}>
                     <AnimatedShieldCheckIcon size={16} color="#34d399" />
                   </div>
                   <div className="audit-inv-details">
-                    <div className="audit-inv-title" style={{ color: '#34d399' }}>Zero Third-Party Telemetry or Ad Trackers</div>
+                    <div className="audit-inv-title" style={{ color: '#34d399' }}>Zero Ad Trackers &amp; Zero Data Selling</div>
                     <div className="audit-inv-desc">
-                      No Google Analytics, no Facebook Pixels, no marketing identifiers, and zero cookies set for tracking.
+                      Your study logs, mock scores, and mistake notes are never sold or shared with advertisers. Optional aggregate page-view metrics (GA4) are blocked automatically if your browser blocks analytics.
                     </div>
                     <div className="audit-inv-storage font-mono">
-                      Cookies Set: 0 · External Trackers: 0
+                      Ad Pixels: 0 · Study Data Sold: Never
                     </div>
                   </div>
                   <span className="audit-inv-badge font-mono" style={{ background: 'rgba(52, 211, 153, 0.15)', color: '#34d399', borderColor: '#34d399' }}>Verified</span>
@@ -428,7 +430,7 @@ export default function DataSyncAuditModal({
         {/* Modal Footer */}
         <div className="audit-modal-footer">
           <span className="audit-footer-security-note font-mono">
-            Local storage caching · Zero tracking
+            Local-first storage · Zero ad tracking
           </span>
           <button type="button" className="audit-footer-done-btn" onClick={onClose}>
             Done

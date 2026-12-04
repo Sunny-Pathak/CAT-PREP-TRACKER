@@ -39,7 +39,7 @@ export default function RoadmapTimelineGraph({
       color: '#8b5cf6',
       milestoneIndex: p1End,
       milestone: CAT_MILESTONES[p1End] || CAT_MILESTONES[8],
-      subtitle: 'Arithmetic Mastery • Seating Arrangements • Core Reading Habits'
+      subtitle: 'Arithmetic mastery, seating arrangements, and core reading habits'
     },
     {
       id: 'p2',
@@ -49,7 +49,7 @@ export default function RoadmapTimelineGraph({
       color: '#a855f7',
       milestoneIndex: p2End,
       milestone: CAT_MILESTONES[p2End] || CAT_MILESTONES[12],
-      subtitle: 'Modern Math • Advanced Tournaments • Time-Bound Sectionals'
+      subtitle: 'Modern math, advanced tournaments, and time-bound sectionals'
     },
     {
       id: 'p3',
@@ -59,7 +59,7 @@ export default function RoadmapTimelineGraph({
       color: '#d946ef',
       milestoneIndex: totalW,
       milestone: CAT_MILESTONES[totalW] || CAT_MILESTONES[16],
-      subtitle: 'Full Mocks • Rigorous Error Diagnostics • Peak Exam Readiness'
+      subtitle: 'Full-length mocks, rigorous error diagnostics, and peak exam readiness'
     }
   ], [phase1Weeks, phase2Weeks, phase3Weeks, p1End, p2End, totalW]);
 
@@ -131,22 +131,16 @@ export default function RoadmapTimelineGraph({
     <div ref={containerRef} className="roadmap-canvas-container">
       <div className="roadmap-header-legend">
         <div className="roadmap-legend-items">
-          <span className="roadmap-legend-tag completed">
-            <span className="legend-dot done"></span> Completed
-          </span>
-          <span className="roadmap-legend-tag in-progress">
-            <span className="legend-dot active"></span> In Progress
-          </span>
-          <span className="roadmap-legend-tag not-started">
-            <span className="legend-dot idle"></span> Up Next
-          </span>
+          <span className="roadmap-legend-tag completed">Completed</span>
+          <span className="roadmap-legend-tag in-progress">In Progress</span>
+          <span className="roadmap-legend-tag not-started">Up Next</span>
           <span className="roadmap-legend-tag milestone">
-            <Icons.Trophy size={13} className="legend-milestone-svg" />
-            <span>Major Milestone</span>
+            <Icons.Trophy size={12} className="legend-milestone-svg" />
+            <span>Milestone</span>
           </span>
         </div>
         <div className="roadmap-hint">
-          <span>Click any node to reveal syllabus checklist & drill-downs</span>
+          <span>Click any node to view topics and checklist</span>
         </div>
       </div>
 
@@ -165,11 +159,8 @@ export default function RoadmapTimelineGraph({
           return (
             <div key={phase.id} className="roadmap-phase-cluster">
               {/* Phase Banner */}
-              <div className="roadmap-phase-banner" style={{ borderLeftColor: phase.color }}>
+              <div className="roadmap-phase-banner">
                 <div className="phase-banner-info">
-                  <div className="phase-badge-pill" style={{ color: phase.color, borderColor: `${phase.color}40`, backgroundColor: `${phase.color}15` }}>
-                    {phase.name.split(':')[0]}
-                  </div>
                   <h3 className="phase-title-text">{phase.name}</h3>
                   <p className="phase-subtitle-text">{phase.subtitle}</p>
                 </div>
@@ -236,7 +227,7 @@ export default function RoadmapTimelineGraph({
                           </span>
                         )}
                         {status === 'In Progress' && (
-                          <span className="node-pulsing-halo" />
+                          <span className="node-active-ring" />
                         )}
                       </div>
 
@@ -279,12 +270,9 @@ export default function RoadmapTimelineGraph({
 
               {/* Milestone Checkpoint Card if present for this phase */}
               {phase.milestone && (
-                <div
-                  className="roadmap-milestone-highlight-card"
-                  style={{ borderColor: `${phase.color}35` }}
-                >
-                  <div className="milestone-highlight-icon-box" style={{ background: `${phase.color}20`, color: phase.color }}>
-                    <Icons.Trophy size={20} />
+                <div className="roadmap-milestone-highlight-card">
+                  <div className="milestone-highlight-icon" style={{ color: phase.color }}>
+                    <Icons.Trophy size={18} />
                   </div>
                   <div className="milestone-highlight-content">
                     <div className="milestone-tag-row">

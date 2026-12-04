@@ -122,29 +122,7 @@ function ChronoTimerHUD({
           />
         )}
 
-        {/* Leading Orbital Beacon (Countdown) */}
-        {!isStopwatch && beaconPos && progress > 0 && progress < 1 && isRunning && (
-          <circle
-            cx={beaconPos.cx}
-            cy={beaconPos.cy}
-            r="4"
-            fill="#ffffff"
-            filter="drop-shadow(0 0 8px var(--accent-secondary, #c084fc))"
-            className="chrono-beacon-dot"
-          />
-        )}
-
-        {/* Orbital Second Hand Dot (Stopwatch) */}
-        {isStopwatch && stopwatchDot && isRunning && (
-          <circle
-            cx={stopwatchDot.cx}
-            cy={stopwatchDot.cy}
-            r="3.5"
-            fill="#c084fc"
-            filter="drop-shadow(0 0 6px #c084fc)"
-            className="chrono-stopwatch-dot"
-          />
-        )}
+        {/* Centered Readout & Indicators */}
       </svg>
 
       {/* Centered Readout & Indicators */}

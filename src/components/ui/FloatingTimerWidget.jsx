@@ -14,26 +14,24 @@ function FloatingTimerWidget({ timerState, onPause, onResume, onFinish, onOpenTi
 
   return (
     <aside className="floating-timer-widget" role="complementary" aria-label="Active Focus Timer">
-      <div 
+      <button
+        type="button"
         className="floating-timer-content" 
         onClick={onOpenTimer} 
-        role="button"
-        tabIndex={0}
         title="Open Full Focus Timer Suite"
         aria-label="Open Full Focus Timer Suite"
       >
-        <span className={`capsule-beacon ${isRunning ? 'active' : 'paused'}`} aria-hidden="true" />
         <span className="floating-timer-icon" aria-hidden="true">
-          <Icons.Timer size={16} color="var(--accent-color, #8b5cf6)" />
+          <Icons.Timer size={15} />
         </span>
         <div className="floating-timer-details">
           <span className="floating-timer-time">{formatTime(secondsLeft)}</span>
           <span className="floating-timer-sub">
             <span className="floating-timer-sub-badge">{subject || 'Session'}</span>
-            <span>{isRunning ? 'Running' : 'Paused'}</span>
+            {isPaused && <span>Paused</span>}
           </span>
         </div>
-      </div>
+      </button>
 
       <div className="floating-timer-actions">
         {isRunning ? (

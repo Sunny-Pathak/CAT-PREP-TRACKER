@@ -77,8 +77,8 @@ describe('Data Transparency & Cloud Sync Audit System', () => {
     expect(screen.getByText(/Aspirant Profile & Prestige Level/i)).toBeDefined();
     expect(screen.getByText(/4-Month Daily Drill Matrix/i)).toBeDefined();
     expect(screen.getByText(/Mistake Vault & Quant Trap Notes/i)).toBeDefined();
-    expect(screen.getByText(/Zero Third-Party Telemetry or Ad Trackers/i)).toBeDefined();
-    expect(screen.getByText(/Cookies Set: 0 · External Trackers: 0/i)).toBeDefined();
+    expect(screen.getByText(/Zero Ad Trackers & Zero Data Selling/i)).toBeDefined();
+    expect(screen.getByText(/Ad Pixels: 0 · Study Data Sold: Never/i)).toBeDefined();
   });
 
   it('triggers on-demand cloud sync and shows completion feedback', async () => {

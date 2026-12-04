@@ -12,6 +12,7 @@ import SkiperAnimatedTimer from '../animations/SkiperAnimatedTimer';
 import ChronoTimerHUD from '../animations/ChronoTimerHUD';
 import SmoothCaretInput from '../animations/SmoothCaretInput';
 import { Icons } from '../ui/AspirantIcons';
+import { trackEvent } from '../../utils/analytics';
 
 gsap.registerPlugin(useGSAP);
 
@@ -44,6 +45,7 @@ export default function StudyTimerView({
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const companionRef = useRef(null);
   const digitsAnchorRef = useRef(null);
+  const timerRootRef = useRef(null);
   const [isDurationMenuOpen, setIsDurationMenuOpen] = useState(false);
   const [isSubjectMenuOpen, setIsSubjectMenuOpen] = useState(false);
   const durationMenuRef = useRef(null);
@@ -111,12 +113,46 @@ export default function StudyTimerView({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // GSAP Entrance Choreography (Awwwards + Reduced-Motion safe)
+  useGSAP(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      const tl = gsap.timeline({ defaults: { ease: 'expo.out', overwrite: 'auto' } });
+      tl.fromTo(
+        '.monumental-chrono-centerpiece',
+        { scale: 0.94, opacity: 0 },
+        { scale: 1, opacity: 1, duration: 0.62, clearProps: 'transform,opacity' }
+      ).fromTo(
+        '.monumental-controls-console > *',
+        { y: 12, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.42, stagger: 0.05, clearProps: 'transform,opacity' },
+        '-=0.38'
+      );
+    });
+    return () => mm.revert();
+  }, { scope: timerRootRef });
+
+  // GSAP Smooth Transition when toggling Idle <-> Active Controls
+  useGSAP(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.fromTo(
+        '.timer-dock-action-row',
+        { opacity: 0.4, y: 4 },
+        { opacity: 1, y: 0, duration: 0.24, ease: 'expo.out', overwrite: 'auto', clearProps: 'transform,opacity' }
+      );
+    });
+    return () => mm.revert();
+  }, { scope: timerRootRef, dependencies: [isRunning, isPaused] });
+
   // GSAP Punch on Digits Anchor
   useGSAP(() => {
     if (digitsAnchorRef.current) {
       gsap.fromTo(digitsAnchorRef.current,
         { scale: 0.965 },
-        { scale: 1, duration: 0.3, ease: 'power2.out' }
+        { scale: 1, duration: 0.3, ease: 'power2.out', overwrite: 'auto' }
       );
     }
   }, [effectiveSecondsLeft, timerMode]);
@@ -248,6 +284,11 @@ export default function StudyTimerView({
       subject: currentSubject,
       notes: notes
     });
+    trackEvent('timer_started', {
+      duration_minutes: targetMins,
+      mode: timerMode,
+      subject: currentSubject || 'General'
+    });
   };
 
   const handleFinish = () => {
@@ -268,6 +309,11 @@ export default function StudyTimerView({
       notes: finalNotes,
       questionsSolved,
       markCompleted
+    });
+    trackEvent('timer_completed', {
+      subject: finalSubject || currentSubject || 'General',
+      questions_solved: Number(questionsSolved) || 0,
+      marked_completed: Boolean(markCompleted)
     });
     if (isZenFullscreen) {
       setIsZenFullscreen(false);
@@ -361,7 +407,7 @@ export default function StudyTimerView({
   }, [currentSubject, todaySessions, todayDay]);
 
   return (
-    <div className={`study-timer-minimal-container monumental-sanctuary-root ${isZenFullscreen ? 'zen-fullscreen-mode' : ''}`}>
+    <div ref={timerRootRef} className={`study-timer-minimal-container monumental-sanctuary-root ${isZenFullscreen ? 'zen-fullscreen-mode' : ''}`}>
       
       {/* Floating Exit Button for Pure Deep Focus Fullscreen */}
       {isZenFullscreen && (
@@ -390,27 +436,41 @@ export default function StudyTimerView({
               }}
               title="Return to Dashboard"
             >
-              <span className="back-arrow">←</span>
+              <span className="back-arrow" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <Icons.ChevronLeft size={13} />
+              </span>
               <span className="back-text">Dashboard</span>
             </button>
           </div>
 
           <div className="monumental-header-right">
-            {/* Direct State Indicator */}
-            <div className="monumental-status-chip">
-              <span className={`status-pulse-dot ${isRunning ? 'active' : ''}`} />
-              <span className="status-text">{isRunning ? 'Focusing' : isPaused ? 'Paused' : 'Ready'}</span>
-            </div>
+            {/* Session Log Toggle */}
+            <button
+              type="button"
+              className={`monumental-ghost-btn settings-tip-anchor settings-tip-right ${isHistoryExpanded ? 'is-active' : ''}`}
+              data-tip={`Today: ${todayTotalHours >= 0.1 ? `${todayTotalHours.toFixed(1)} hrs` : `${Math.round(todaySessions.reduce((acc, s) => acc + (s.durationMinutes || 0), 0))}m`} / ${todaySessions.length} sessions`}
+              onClick={(e) => {
+                triggerTactile(e);
+                playSoftClick();
+                setIsHistoryExpanded(prev => !prev);
+              }}
+              style={{ minHeight: '44px' }}
+              aria-expanded={isHistoryExpanded}
+              aria-label="Toggle Today's Session Log"
+            >
+              <span>{todaySessions.length > 0 ? `Sessions (${todaySessions.length})` : 'Sessions'}</span>
+            </button>
 
             {/* Sound Toggle */}
             <button 
               type="button" 
-              className={`monumental-ghost-btn ${isMuted ? 'muted' : ''}`}
+              className={`monumental-ghost-btn settings-tip-anchor settings-tip-right ${isMuted ? 'muted' : ''}`}
+              data-tip={isMuted ? "Unmute completion chime" : "Mute completion chime"}
               onClick={() => {
                 setIsMuted(!isMuted);
                 if (isMuted) playSoftZenChime(0.2);
               }}
-              title={isMuted ? "Unmute completion chime" : "Mute completion chime"}
+              style={{ minHeight: '44px' }}
               aria-label={isMuted ? "Unmute sound" : "Mute sound"}
             >
               <span>{isMuted ? 'Muted' : 'Sound'}</span>
@@ -419,15 +479,16 @@ export default function StudyTimerView({
             {/* Fullscreen */}
             <button
               type="button"
-              className="monumental-ghost-btn"
+              className="monumental-ghost-btn settings-tip-anchor settings-tip-right"
+              data-tip="Toggle Fullscreen (Shortcut: F)"
               onClick={(e) => {
                 triggerTactile(e);
                 toggleZenFullscreen();
               }}
-              title="Toggle Fullscreen Sanctuary (Shortcut: F)"
+              style={{ minHeight: '44px' }}
               aria-label="Toggle Fullscreen"
             >
-              <span>Fullscreen <span className="shortcut-hint">[F]</span></span>
+              <span>Fullscreen</span>
             </button>
           </div>
         </header>
@@ -436,7 +497,7 @@ export default function StudyTimerView({
       {/* 2. Main Stage: Decoupled Chronograph Sanctuary with Ample Negative Space */}
       <main className={`monumental-focus-stage ${isRunning ? 'is-running' : ''} ${isZenFullscreen ? 'fullscreen-stage' : ''}`}>
         
-        {/* The Chronograph Ring & Tabular Digits */}
+        {/* The Chronograph Ring & Retro Tabular Digits */}
         <div className="monumental-chrono-centerpiece">
           <ChronoTimerHUD
             timerMode={timerMode}
@@ -448,6 +509,14 @@ export default function StudyTimerView({
               ref={digitsAnchorRef}
               className="monumental-digits-anchor"
               onClick={!isRunning && !isPaused ? handleStart : isRunning ? onPauseTimer : onResumeTimer}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  if (!isRunning && !isPaused) handleStart(e);
+                  else if (isRunning) onPauseTimer();
+                  else onResumeTimer();
+                }
+              }}
               role="button"
               tabIndex={0}
               title="Click to Start / Pause (Shortcut: Space)"
@@ -457,8 +526,9 @@ export default function StudyTimerView({
               </span>
               
               <div className="monumental-readout-sub">
-                <span className="monumental-subject-label">
-                  {currentSubject.toUpperCase()}{timerMode === 'stopwatch' ? ' · STOPWATCH' : ''}
+                <span className="monumental-subject-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <span>{currentSubject.toUpperCase()}</span>
+                  {timerMode === 'stopwatch' && <span style={{ opacity: 0.7 }}>STOPWATCH</span>}
                 </span>
                 {effectivePace?.hasPace && (
                   <span 
@@ -487,301 +557,265 @@ export default function StudyTimerView({
           </ChronoTimerHUD>
         </div>
 
-        {/* Decoupled Controls Console (Spaced 44px down from the timer) */}
+        {/* Unified Architectural Command Dock (Zero Nested Boxes) */}
         {!isZenFullscreen && (
           <div className="monumental-controls-console">
-            
-            {/* Minimal Focus Configuration: Compact Selector Pills */}
-            <div className="focus-config-row">
-              {/* 1. Duration Pill & Popover */}
-              <div className="focus-pill-container" ref={durationMenuRef}>
-                <button
-                  type="button"
-                  className={`focus-pill-trigger ${isDurationMenuOpen ? 'is-active' : ''}`}
-                  onClick={() => {
-                    playSoftClick();
-                    setIsDurationMenuOpen(prev => !prev);
-                    setIsSubjectMenuOpen(false);
+            <div className="timer-command-dock">
+              {/* Top Row: Borderless Note Input + Vault */}
+              <div className="timer-dock-note-row">
+                <span className="intention-pencil-icon" aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', color: '#94a3b8' }}>
+                  <Icons.Edit size={13} />
+                </span>
+                <SmoothCaretInput
+                  type="text"
+                  className="monumental-intention-input"
+                  placeholder="Session note (optional)..."
+                  value={notes}
+                  onChange={(e) => {
+                    const clean = stripEmojis(e.target.value);
+                    setNotes(clean);
+                    if (onUpdateNotes) onUpdateNotes(clean);
                   }}
-                  disabled={isRunning || isPaused}
-                  aria-expanded={isDurationMenuOpen}
-                  aria-label="Select Duration"
-                >
-                  <span className="focus-pill-icon">⏱</span>
-                  <span className="focus-pill-label">
-                    {timerMode === 'stopwatch'
-                      ? 'Stopwatch'
-                      : timerMode === 'custom'
-                      ? `${customMinutes}m`
-                      : `${selectedDuration}m`}
-                  </span>
-                  <span className="focus-pill-arrow">▾</span>
-                </button>
-
-                {isDurationMenuOpen && (
-                  <div className="focus-dropdown-menu">
-                    {[15, 25, 45, 60].map(mins => {
-                      const isSelected = timerMode === 'pomodoro' && selectedDuration === mins;
-                      return (
-                        <button
-                          key={mins}
-                          type="button"
-                          className={`focus-dropdown-item ${isSelected ? 'is-selected' : ''}`}
-                          onClick={() => {
-                            playSoftClick();
-                            setTimerMode('pomodoro');
-                            setSelectedDuration(mins);
-                            setIsDurationMenuOpen(false);
-                          }}
-                        >
-                          <span>{mins}m</span>
-                          {isSelected && <span className="item-check">✓</span>}
-                        </button>
-                      );
-                    })}
-
-                    <div className="focus-dropdown-divider" />
-
-                    {/* Stopwatch Option */}
-                    <button
-                      type="button"
-                      className={`focus-dropdown-item ${timerMode === 'stopwatch' ? 'is-selected' : ''}`}
-                      onClick={() => {
-                        playSoftClick();
-                        setTimerMode('stopwatch');
-                        setIsDurationMenuOpen(false);
-                      }}
-                    >
-                      <span>Stopwatch</span>
-                      {timerMode === 'stopwatch' && <span className="item-check">✓</span>}
-                    </button>
-
-                    {/* Custom Duration Option */}
-                    <div className="focus-dropdown-custom-block">
-                      <div className="custom-input-strip">
-                        <span className="custom-prefix">Custom:</span>
-                        <input
-                          type="number"
-                          className="custom-mini-input"
-                          min="1"
-                          max="480"
-                          value={customMinutes}
-                          onChange={(e) => setCustomMinutes(Math.max(1, parseInt(e.target.value) || 1))}
-                        />
-                        <span className="custom-unit">m</span>
-                        <button
-                          type="button"
-                          className="custom-apply-btn"
-                          onClick={() => {
-                            playSoftClick();
-                            setTimerMode('custom');
-                            setIsDurationMenuOpen(false);
-                          }}
-                        >
-                          Set
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                />
+                {onOpenNotes && (
+                  <button
+                    type="button"
+                    className="timer-dock-btn ghost settings-tip-anchor settings-tip-right"
+                    data-tip="Open Notes Vault"
+                    onClick={onOpenNotes}
+                    style={{ minHeight: '38px', padding: '0 10px', border: 'none' }}
+                    aria-label="Open Notes Vault"
+                  >
+                    <span>Vault</span>
+                    <Icons.ArrowUpRight size={12} />
+                  </button>
                 )}
               </div>
 
-              {/* 2. Discipline Pill & Popover */}
-              <div className="focus-pill-container" ref={subjectMenuRef}>
-                <button
-                  type="button"
-                  className={`focus-pill-trigger ${isSubjectMenuOpen ? 'is-active' : ''}`}
-                  onClick={() => {
-                    playSoftClick();
-                    setIsSubjectMenuOpen(prev => !prev);
-                    setIsDurationMenuOpen(false);
-                  }}
-                  disabled={isRunning || isPaused}
-                  aria-expanded={isSubjectMenuOpen}
-                  aria-label="Select Discipline"
-                >
-                  <span className="focus-pill-icon">✦</span>
-                  <span className="focus-pill-label">{currentSubject}</span>
-                  <span className="focus-pill-arrow">▾</span>
-                </button>
-
-                {isSubjectMenuOpen && (
-                  <div className="focus-dropdown-menu">
-                    {['Quant', 'LRDI', 'VARC', 'General'].map(key => {
-                      const isSelected = currentSubject === key;
-                      return (
+              {/* Bottom Row: Unified Config & Action Bar */}
+              <div className="timer-dock-action-row">
+                {!isRunning && !isPaused ? (
+                  <>
+                    <div className="timer-dock-selectors">
+                      {/* Duration Selector */}
+                      <div className="focus-pill-container" ref={durationMenuRef}>
                         <button
-                          key={key}
                           type="button"
-                          className={`focus-dropdown-item ${isSelected ? 'is-selected' : ''}`}
+                          className={`focus-pill-trigger ${isDurationMenuOpen ? 'is-active' : ''}`}
                           onClick={() => {
                             playSoftClick();
-                            setCurrentSubject(key);
+                            setIsDurationMenuOpen(prev => !prev);
                             setIsSubjectMenuOpen(false);
                           }}
+                          style={{ minHeight: '44px' }}
+                          aria-expanded={isDurationMenuOpen}
+                          aria-label="Select Duration"
                         >
-                          <span>{key}</span>
-                          {isSelected && <span className="item-check">✓</span>}
+                          <span className="focus-pill-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                            <Icons.Timer size={14} />
+                          </span>
+                          <span className="focus-pill-label">
+                            {timerMode === 'stopwatch'
+                              ? 'Stopwatch'
+                              : timerMode === 'custom'
+                              ? `${customMinutes}m`
+                              : `${selectedDuration}m`}
+                          </span>
+                          <span className="focus-pill-arrow" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                            <Icons.ChevronDown size={12} />
+                          </span>
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
 
-            {/* Session Note Placement: Directly Above Primary Action */}
-            <div className="monumental-intention-row">
-              <span className="intention-pencil-icon" aria-hidden="true">✎</span>
-              <SmoothCaretInput
-                type="text"
-                className="monumental-intention-input"
-                placeholder="Session note (optional)..."
-                value={notes}
-                onChange={(e) => {
-                  const clean = stripEmojis(e.target.value);
-                  setNotes(clean);
-                  if (onUpdateNotes) onUpdateNotes(clean);
-                }}
-              />
-              {onOpenNotes && (
-                <button
-                  type="button"
-                  className="monumental-vault-trigger"
-                  onClick={onOpenNotes}
-                  title="Open Notes Vault"
-                >
-                  <span>Vault ↗</span>
-                </button>
-              )}
-            </div>
+                        {isDurationMenuOpen && (
+                          <div className="focus-dropdown-menu">
+                            {[15, 25, 45, 60].map(mins => {
+                              const isSelected = timerMode === 'pomodoro' && selectedDuration === mins;
+                              return (
+                                <button
+                                  key={mins}
+                                  type="button"
+                                  className={`focus-dropdown-item ${isSelected ? 'is-selected' : ''}`}
+                                  onClick={() => {
+                                    playSoftClick();
+                                    setTimerMode('pomodoro');
+                                    setSelectedDuration(mins);
+                                    setIsDurationMenuOpen(false);
+                                  }}
+                                >
+                                  <span>{mins}m</span>
+                                  {isSelected && <span className="item-check">✓</span>}
+                                </button>
+                              );
+                            })}
 
-            {/* Primary Action Trigger */}
-            <div className="monumental-actuation-rack">
-              {!isRunning && !isPaused ? (
-                <button 
-                  type="button" 
-                  className="monumental-engage-cta" 
-                  onClick={(e) => {
-                    triggerTactile(e);
-                    handleStart(e);
-                  }}
-                >
-                  <span className="engage-icon">▶</span>
-                  <span className="engage-text">Start</span>
-                </button>
-              ) : (
-                <div className="monumental-running-controls">
-                  <button 
-                    type="button"
-                    className={`monumental-running-btn ${isRunning ? 'pause-btn' : 'resume-btn'}`} 
-                    onClick={(e) => {
-                      triggerTactile(e);
-                      playSoftClick();
-                      if (isRunning) onPauseTimer();
-                      else onResumeTimer();
-                    }}
-                    title={isRunning ? "Pause Focus Timer (Shortcut: Space)" : "Resume Focus Timer (Shortcut: Space)"}
-                    aria-label={isRunning ? "Pause Focus Timer" : "Resume Focus Timer"}
-                  >
-                    <span className="btn-icon">
+                            <div className="focus-dropdown-divider" />
+
+                            <button
+                              type="button"
+                              className={`focus-dropdown-item ${timerMode === 'stopwatch' ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                playSoftClick();
+                                setTimerMode('stopwatch');
+                                setIsDurationMenuOpen(false);
+                              }}
+                            >
+                              <span>Stopwatch</span>
+                              {timerMode === 'stopwatch' && <span className="item-check">✓</span>}
+                            </button>
+
+                            <div className="focus-dropdown-custom-block">
+                              <div className="custom-input-strip">
+                                <span className="custom-prefix">Custom:</span>
+                                <input
+                                  type="number"
+                                  className="custom-mini-input"
+                                  min="1"
+                                  max="480"
+                                  value={customMinutes}
+                                  onChange={(e) => setCustomMinutes(Math.max(1, parseInt(e.target.value) || 1))}
+                                />
+                                <span className="custom-unit">m</span>
+                                <button
+                                  type="button"
+                                  className="custom-apply-btn"
+                                  onClick={() => {
+                                    playSoftClick();
+                                    setTimerMode('custom');
+                                    setIsDurationMenuOpen(false);
+                                  }}
+                                >
+                                  Set
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Discipline Selector */}
+                      <div className="focus-pill-container" ref={subjectMenuRef}>
+                        <button
+                          type="button"
+                          className={`focus-pill-trigger ${isSubjectMenuOpen ? 'is-active' : ''}`}
+                          onClick={() => {
+                            playSoftClick();
+                            setIsSubjectMenuOpen(prev => !prev);
+                            setIsDurationMenuOpen(false);
+                          }}
+                          style={{ minHeight: '44px' }}
+                          aria-expanded={isSubjectMenuOpen}
+                          aria-label="Select Discipline"
+                        >
+                          <span className="focus-pill-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                            <Icons.Sparkles size={13} />
+                          </span>
+                          <span className="focus-pill-label">{currentSubject}</span>
+                          <span className="focus-pill-arrow" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                            <Icons.ChevronDown size={12} />
+                          </span>
+                        </button>
+
+                        {isSubjectMenuOpen && (
+                          <div className="focus-dropdown-menu">
+                            {['Quant', 'LRDI', 'VARC', 'General'].map(key => {
+                              const isSelected = currentSubject === key;
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  className={`focus-dropdown-item ${isSelected ? 'is-selected' : ''}`}
+                                  onClick={() => {
+                                    playSoftClick();
+                                    setCurrentSubject(key);
+                                    setIsSubjectMenuOpen(false);
+                                  }}
+                                >
+                                  <span>{key}</span>
+                                  {isSelected && <span className="item-check">✓</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <button 
+                      type="button" 
+                      className="timer-dock-btn primary"
+                      title="Shortcut: Space"
+                      onClick={(e) => {
+                        triggerTactile(e);
+                        handleStart(e);
+                      }}
+                    >
+                      <Icons.Play size={13} />
+                      <span>Start Session</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button 
+                      type="button"
+                      className="timer-dock-btn primary"
+                      onClick={(e) => {
+                        triggerTactile(e);
+                        playSoftClick();
+                        if (isRunning) onPauseTimer();
+                        else onResumeTimer();
+                      }}
+                      title={isRunning ? "Pause Focus Timer (Shortcut: Space)" : "Resume Focus Timer (Shortcut: Space)"}
+                      aria-label={isRunning ? "Pause Focus Timer" : "Resume Focus Timer"}
+                    >
                       {isRunning ? (
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
                           <rect x="6" y="4" width="4" height="16" rx="1" />
                           <rect x="14" y="4" width="4" height="16" rx="1" />
                         </svg>
                       ) : (
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                          <polygon points="6 4 20 12 6 20 6 4" />
-                        </svg>
+                        <Icons.Play size={12} />
                       )}
-                    </span>
-                    <span>{isRunning ? 'Pause' : 'Resume'}</span>
-                  </button>
+                      <span>{isRunning ? 'Pause Session' : 'Resume Session'}</span>
+                    </button>
 
-                  <button 
-                    type="button"
-                    className="monumental-running-btn log-btn" 
-                    onClick={(e) => {
-                      triggerTactile(e);
-                      handleFinish();
-                    }}
-                    title="Log and save session to today's drills"
-                    aria-label="Log Session"
-                  >
-                    <span className="btn-icon">
+                    <button 
+                      type="button"
+                      className="timer-dock-btn secondary"
+                      onClick={(e) => {
+                        triggerTactile(e);
+                        handleFinish();
+                      }}
+                      title="Log and save session to today's drills"
+                      aria-label="Log Session"
+                    >
                       <Icons.Check size={13} />
-                    </span>
-                    <span>Log Session</span>
-                  </button>
+                      <span>Log Session</span>
+                    </button>
 
-                  <button 
-                    type="button"
-                    className="monumental-running-btn reset-btn" 
-                    onClick={(e) => {
-                      triggerTactile(e);
-                      playSoftClick();
-                      onResetTimer();
-                    }}
-                    title="Reset focus session"
-                    aria-label="Reset Timer"
-                  >
-                    <span className="btn-icon">
+                    <button 
+                      type="button"
+                      className="timer-dock-btn ghost"
+                      onClick={(e) => {
+                        triggerTactile(e);
+                        playSoftClick();
+                        onResetTimer();
+                      }}
+                      title="Reset focus session"
+                      aria-label="Reset Timer"
+                    >
                       <Icons.RotateCcw size={12} />
-                    </span>
-                    <span>Reset</span>
-                  </button>
-                </div>
-              )}
+                      <span>Reset</span>
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-
           </div>
         )}
 
       </main>
 
-      {/* 3. Clean Footer: Grounded Telemetry & Keyboard Reference */}
-      {!isZenFullscreen && (
-        <footer className="monumental-timer-footer">
-          <div className="footer-telemetry">
-            <button
-              type="button"
-              className="telemetry-log-toggle"
-              onClick={(e) => {
-                triggerTactile(e);
-                playSoftClick();
-                setIsHistoryExpanded(prev => !prev);
-              }}
-              title="Toggle Today's Session Log"
-            >
-              <span className="telemetry-value">
-                Today: {todayTotalHours >= 0.1 
-                  ? `${todayTotalHours.toFixed(1)} hrs` 
-                  : todaySessions.length > 0 
-                  ? `${Math.round(todaySessions.reduce((acc, s) => acc + (s.durationMinutes || 0), 0))}m` 
-                  : '0.0 hrs'}
-              </span>
-              <span className="telemetry-sep">·</span>
-              <span className="telemetry-count">{todaySessions.length} sessions</span>
-              {effectivePace?.hasPace && (
-                <>
-                  <span className="telemetry-sep">·</span>
-                  <span className="telemetry-pace" style={{ color: 'var(--accent-secondary, #c084fc)', fontWeight: 600 }}>
-                    {currentSubject} Pace: {effectivePace.formatted}
-                  </span>
-                </>
-              )}
-              <span className={`telemetry-arrow ${isHistoryExpanded ? 'open' : ''}`}>▾</span>
-            </button>
-          </div>
-
-          <div className="footer-keyboard-hint font-mono">
-            <span>Space: Start/Pause · F: Fullscreen</span>
-          </div>
-        </footer>
-      )}
-
-      {/* 4. Quiet Monospace Flight Journal (Smooth CSS Grid Accordion) */}
+      {/* Quiet Monospace Flight Journal (toggled from header Sessions button; zero corner text) */}
       {!isZenFullscreen && (
         <div className={`monumental-journal-drawer ${isHistoryExpanded ? 'is-expanded' : ''}`}>
           <div className="monumental-journal-drawer-inner">

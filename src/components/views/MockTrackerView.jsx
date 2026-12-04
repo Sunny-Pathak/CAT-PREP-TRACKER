@@ -11,6 +11,7 @@ import { playGamingAchievementSound } from '../../utils/audioUtils';
 import { stripEmojis } from '../../utils/textUtils';
 import AnimatedSelect from '../animations/AnimatedSelect';
 import SmoothCaretInput from '../animations/SmoothCaretInput';
+import { trackEvent } from '../../utils/analytics';
 
 // CAT Percentile Estimator based on scaled composite scores
 const estimateCatPercentile = (score) => {
@@ -250,6 +251,12 @@ export default function MockTrackerView({ state, updateMockRow }) {
     };
 
     updateMockRow(modalForm.id, updates);
+    trackEvent('mock_score_saved', {
+      status: modalForm.status,
+      has_score: modalForm.status === 'Taken',
+      total_score: modalForm.status === 'Taken' ? total : 0,
+      estimated_percentile: p ? Number(p) : 0
+    });
     if (modalForm.status === 'Taken') {
       playGamingAchievementSound(0.035);
     }

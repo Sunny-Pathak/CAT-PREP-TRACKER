@@ -376,38 +376,39 @@ export default function TimelineView({
     <div className="plan-expedition-container fade-in">
       {/* 1. Unique Expedition Command Header */}
       <div className="plan-expedition-hero">
-        <div className="expedition-hero-left">
-          <div className="expedition-protocol-tag">
-            <span>STRATEGIC BLUEPRINT • {activeHorizon.badge} · {totalWeeks}-WEEK CURRICULUM</span>
-          </div>
+        <div className="expedition-hero-main">
           <h1 className="expedition-headline">
             THE {totalWeeks}-WEEK ROADMAP
           </h1>
           <p className="expedition-lead-manifesto">
-            Curriculum progression from core foundation to exam peak: <strong>{totalSec0.toLocaleString()}+ {examConfig.sections[0]?.name || 'Quant'}</strong> • <strong>{totalSec1.toLocaleString()}+ {examConfig.sections[1]?.name || 'LRDI'}</strong> • <strong>{totalSec2.toLocaleString()}+ {examConfig.sections[2]?.name || 'VARC'}</strong>.
+            Structured {totalWeeks}-Week Curriculum spanning foundation mastery, sectional problem-solving, and peak mock simulations across Quantitative Aptitude, DILR, and VARC.
           </p>
         </div>
 
-        {/* Tactical Dial & Quick Progress HUD */}
-        <div className="expedition-hud-cluster">
-          <div className="expedition-hud-card">
-            <div className="hud-metric-row">
-              <span className="hud-metric-label">CURRENT MILESTONE</span>
-              <span className="hud-metric-badge">WEEK {activeWeekNum}</span>
-            </div>
-            <div className="hud-main-val">
-              {completedWeeks} <span className="hud-sub">/ {totalWeeks} Weeks Completed</span>
-            </div>
-            <div className="hud-track-bar">
-              <div 
-                className="hud-track-fill" 
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <div className="hud-footer-meta">
-              <span>{progressPercent}% Completed</span>
-              <span>{catCountdownDays} Days to {examConfig.shortName || 'CAT'}</span>
-            </div>
+        {/* Integrated Metric Strip (Zero Box-in-a-Box Clutter) */}
+        <div className="minimal-horizon-strip">
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">Curriculum Progress</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val">{completedWeeks}</span>{' '}
+              <span className="horizon-unit">/ {totalWeeks} Weeks Completed</span>
+            </span>
+          </div>
+          <div className="horizon-divider" />
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">Completion Rate</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val">{progressPercent}</span>
+              <span className="horizon-unit">%</span>
+            </span>
+          </div>
+          <div className="horizon-divider" />
+          <div className="horizon-stat-item">
+            <span className="horizon-stat-lbl">Exam Countdown</span>
+            <span className="horizon-stat-val">
+              <span className="font-mono-val">{catCountdownDays}</span>{' '}
+              <span className="horizon-unit">Days to {examConfig.shortName || 'CAT'}</span>
+            </span>
           </div>
         </div>
       </div>
@@ -433,7 +434,7 @@ export default function TimelineView({
 
         <div className="expedition-tools-right">
           <div className="expedition-search-box">
-            <Icons.Search size={13} className="expedition-search-icon" />
+            <Icons.Search size={14} className="expedition-search-icon" />
             <SmoothCaretInput
               type="text"
               placeholder="Search concepts or topics..."
@@ -446,8 +447,9 @@ export default function TimelineView({
                 type="button"
                 className="expedition-search-clear"
                 onClick={() => setSearchQuery('')}
+                aria-label="Clear search query"
               >
-                <Icons.Close size={11} />
+                <Icons.Close size={12} />
               </button>
             )}
           </div>
@@ -623,7 +625,7 @@ export default function TimelineView({
                 return (
                   <div
                     key={week.week}
-                    className={`dossier-card phase-${phaseNum} ${isCompleted ? 'is-completed' : ''} ${isInProgress ? 'is-in-progress' : ''}`}
+                    className={`dossier-card phase-${phaseNum} ${isCompleted ? 'is-completed' : ''} ${isInProgress ? 'is-in-progress' : ''} ${weekNum === activeWeekNum && !isCompleted ? 'is-current-target' : ''}`}
                     onClick={() => setInspectedWeekIdx(globalIdx)}
                   >
                     {/* Top Phase Accent Border Pip */}
@@ -632,7 +634,10 @@ export default function TimelineView({
                     {/* Card Top Row: Week & Status */}
                     <div className="dossier-header-row">
                       <div className="dossier-id-block">
-                        <span className="dossier-week-tag">WEEK {weekNum < 10 ? `0${weekNum}` : weekNum}</span>
+                        <span className="dossier-week-tag">Week {weekNum}</span>
+                        {weekNum === activeWeekNum && !isCompleted && (
+                          <span className="dossier-active-target-badge">Current Target</span>
+                        )}
                       </div>
 
                       <button
@@ -641,9 +646,14 @@ export default function TimelineView({
                           isCompleted ? 'completed' : isInProgress ? 'in-progress' : 'not-started'
                         }`}
                         onClick={(e) => handleStatusToggle(week.week, week.status, e)}
-                        title="Toggle week status"
+                        title={`Status: ${week.status}. Click to change.`}
+                        aria-label={`Toggle status for Week ${weekNum}: currently ${week.status}`}
                       >
-                        <span className="dossier-status-pip" />
+                        {isCompleted ? (
+                          <Icons.Check size={11} className="dossier-status-icon" />
+                        ) : (
+                          <span className="dossier-status-pip" />
+                        )}
                         <span>{week.status}</span>
                       </button>
                     </div>
@@ -655,7 +665,7 @@ export default function TimelineView({
                       </span>
                       {milestone && (
                         <span className="dossier-milestone-flag" title={milestone.title}>
-                          <Icons.Award size={10} className="milestone-badge-icon" />
+                          <Icons.Award size={11} className="milestone-badge-icon" />
                           <span>Milestone {Math.round(weekNum / 4)}</span>
                         </span>
                       )}
@@ -677,15 +687,15 @@ export default function TimelineView({
                     <div className="dossier-subjects-stack">
                       <div className="dossier-subject-item quant">
                         <span className="dossier-sub-code qa">{examConfig.sections[0]?.shortName || 'QA'}</span>
-                        <span className="dossier-sub-topic">{week.quantFocus}</span>
+                        <span className="dossier-sub-topic" title={week.quantFocus}>{week.quantFocus}</span>
                       </div>
                       <div className="dossier-subject-item lrdi">
                         <span className="dossier-sub-code lr">{examConfig.sections[1]?.shortName || 'LR'}</span>
-                        <span className="dossier-sub-topic">{week.lrdiFocus}</span>
+                        <span className="dossier-sub-topic" title={week.lrdiFocus}>{week.lrdiFocus}</span>
                       </div>
                       <div className="dossier-subject-item varc">
                         <span className="dossier-sub-code va">{examConfig.sections[2]?.shortName || 'VA'}</span>
-                        <span className="dossier-sub-topic">{week.varcFocus}</span>
+                        <span className="dossier-sub-topic" title={week.varcFocus}>{week.varcFocus}</span>
                       </div>
                     </div>
 
@@ -693,9 +703,11 @@ export default function TimelineView({
                     <div className="dossier-card-footer">
                       <span className="dossier-checklist-hint">
                         {completedSubtopics.length > 0 ? (
-                          <strong className="dossier-active-topics">{completedSubtopics.length}/{allSubtopicsCount} concepts done</strong>
+                          <span className="dossier-active-topics tabular-num">
+                            {completedSubtopics.length}/{allSubtopicsCount} concepts done
+                          </span>
                         ) : (
-                          `${allSubtopicsCount} concepts`
+                          <span className="tabular-num">{allSubtopicsCount} concepts</span>
                         )}
                       </span>
 
@@ -709,7 +721,7 @@ export default function TimelineView({
                         title={`Go to Daily Drills for ${week.week}`}
                       >
                         <span>{week.isExtended || week.catchUpActive ? 'Start Drills' : 'Drills'}</span>
-                        <span className="dossier-arrow">↗</span>
+                        <Icons.ArrowRight size={11} className="dossier-arrow-svg" />
                       </button>
                     </div>
                   </div>

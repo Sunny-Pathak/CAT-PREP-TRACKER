@@ -4,6 +4,7 @@ import SmoothCaretInput from '../animations/SmoothCaretInput';
 import AnimatedInputBar from '../ui/AnimatedInputBar';
 import StackedChips from '../ui/StackedChips';
 import MistakeLogModal from '../modals/MistakeLogModal';
+import { trackEvent } from '../../utils/analytics';
 import { tactileClick } from '../../utils/gsapAnimations';
 import {
   getStoredMistakes,
@@ -116,6 +117,10 @@ export default function ErrorLogView({ state, onDayClick, onOpenTimer }) {
         updated = [card, ...prev];
       }
       saveStoredMistakes(updated);
+      trackEvent('mistake_saved', {
+        error_type: card.errorType || 'unclassified',
+        section: card.section || 'General'
+      });
       return updated;
     });
   };

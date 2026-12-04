@@ -585,29 +585,23 @@ function DailyTrackerView({
         {/* Action Controls */}
         <div className="minimal-actions-bar">
           <div className="minimal-sync-tag" title={lastSyncedTimeStr || 'Synced'}>
-            <span className={`sync-dot ${syncStatus === 'syncing' ? 'syncing' : syncStatus === 'synced' ? 'synced' : 'ready'}`} />
             <span className="sync-lbl-text">{syncStatus === 'syncing' ? 'Syncing...' : 'Synced'}</span>
           </div>
 
           {/* Adaptive Syllabus & Quota Checkpoint Trigger */}
           <button 
             type="button" 
-            className={`minimal-btn outline adaptive-pacing-btn ${isWeekLockedByBacklog ? 'is-backlog-locked' : ''}`}
+            className="minimal-btn outline adaptive-pacing-btn"
             onClick={(e) => {
               tactileClick(e);
               if (onOpenCheckpoint) onOpenCheckpoint(activeMonth, activeWeek, globalWeekNum);
             }}
             title={isWeekLockedByBacklog ? `Week is paused: ${blockingBacklog?.weekKey || 'Prerequisite'} backlog pending` : "Review weekly syllabus progress, deficits, and recovery plans"}
             style={{
-              borderColor: isWeekLockedByBacklog ? 'rgba(248, 113, 113, 0.4)' : (currentWeekProgress.badgeColor ? `${currentWeekProgress.badgeColor}55` : undefined),
-              color: isWeekLockedByBacklog ? '#f87171' : (currentWeekProgress.badgeColor || '#38bdf8')
+              borderColor: 'rgba(255, 255, 255, 0.14)',
+              color: isWeekLockedByBacklog ? '#cbd5e1' : 'var(--accent-secondary, #c084fc)'
             }}
           >
-            {isWeekLockedByBacklog ? (
-              <Icons.Lock size={12} color="#f87171" />
-            ) : (
-              <Icons.Target size={12} color={currentWeekProgress.badgeColor || '#38bdf8'} />
-            )}
             <span>
               {isWeekLockedByBacklog ? 'Paused' : currentWeekProgress.statusBadge}: {currentWeekProgress.overallProgressPct}%
               {currentWeekProgress.isElapsed && currentWeekProgress.deficitQuant > 0 ? ` (-${currentWeekProgress.deficitQuant + currentWeekProgress.deficitLrdi} Qs)` : ''}
@@ -624,7 +618,6 @@ function DailyTrackerView({
               }}
               title={`Reset completed drills for ${activeWeek}`}
             >
-              <Icons.RotateCcw size={12} />
               <span>Reset {activeWeek.replace('Week ', 'W')}</span>
             </button>
           )}
@@ -636,10 +629,9 @@ function DailyTrackerView({
               tactileClick(e);
               handleJumpToToday();
             }}
-            title="Jump to today's active day"
+            title={`Jump to today (${todayPosition.todayMonthDayStr})`}
           >
-            <Icons.Zap size={13} />
-            <span>Today ({todayPosition.todayMonthDayStr})</span>
+            <span>Today</span>
           </button>
         </div>
       </div>
@@ -686,16 +678,11 @@ function DailyTrackerView({
                   key={w.week}
                   type="button"
                   aria-label={w.week.replace('Week ', 'W')}
-                  className={`period-pill week ${activeWeek === w.week ? 'active' : ''} ${isWLocked ? 'is-backlog-locked' : ''}`}
+                  className={`period-pill week ${activeWeek === w.week ? 'active' : ''} ${isWLocked ? 'is-muted-locked' : ''}`}
                   onClick={() => handleSelectWeek(w.week)}
                   title={isWLocked ? `${w.week} (Paused: Prerequisite deficit pending)` : w.week}
                 >
                   <span>{w.week.replace('Week ', 'W')}</span>
-                  {isWLocked && (
-                    <span className="period-pill-lock-icon" aria-hidden="true">
-                      <Icons.Lock size={9} />
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -720,22 +707,11 @@ function DailyTrackerView({
               <button
                 key={d.day || dIdx}
                 type="button"
-                className={`mini-day-pill ${isSelected ? 'selected' : ''} ${isDayToday ? 'is-today' : ''} ${isPrior ? 'is-prior-day' : ''} ${isWeekLockedByBacklog ? 'is-backlog-locked-day' : ''}`}
+                className={`mini-day-pill ${isSelected ? 'selected' : ''} ${isDayToday ? 'is-today' : ''} ${isPrior ? 'is-prior-day' : ''} ${isWeekLockedByBacklog ? 'is-muted-locked' : ''}`}
                 onClick={() => setEffectiveDayName(d.day)}
                 title={isPrior ? `Prior to preparation start date (${startDateStr})` : isWeekLockedByBacklog ? `${d.day}: Paused (${blockingBacklog?.weekKey || 'Prerequisite'} backlog pending)` : `${d.day}: ${completed}/${dTotal} quotas`}
               >
                 <span className="mini-day-name">{getDayShort(d.day)}</span>
-                {isPrior ? (
-                  <span className="mini-day-lock-icon" title="Prior to prep start date">
-                    <Icons.Lock size={10} />
-                  </span>
-                ) : isWeekLockedByBacklog ? (
-                  <span className="mini-day-lock-icon red" title={`Week paused: prerequisite ${blockingBacklog?.weekKey || 'Week 1'} pending`}>
-                    <Icons.Lock size={9} />
-                  </span>
-                ) : (
-                  <span className={`mini-day-dot ${completed === dTotal ? 'all' : completed > 0 ? 'some' : ''}`} />
-                )}
                 {!isPrior && d.studyHours > 0 && <span className="mini-day-hrs">{d.studyHours.toFixed(1)}h</span>}
               </button>
             );
@@ -751,6 +727,7 @@ function DailyTrackerView({
 
           {/* Active Adaptive Plan Guidance Banner */}
           {(() => {
+            if (isWeekLockedByBacklog) return null;
             const isExtendedWeek = Boolean(activeWeek?.includes('(Extended Buffer)') || activeWeekPlan?.isExtended);
             const isCatchUpActive = Boolean(selectedDay?.catchUpActive || activeWeekDays.some(d => d.catchUpActive));
             const isWeekendSprintActive = Boolean(selectedDay?.customBadge === 'SPRINT' || activeWeekDays.some(d => d.customBadge === 'SPRINT'));
@@ -884,8 +861,9 @@ function DailyTrackerView({
                 )}
 
               </div>
-              <span className="day-syllabus-subtitle">
-                {activeMonth} • {activeWeek}
+              <span className="day-syllabus-subtitle" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <span>{activeMonth}</span>
+                <span>{activeWeek}</span>
               </span>
             </div>
 
@@ -938,25 +916,20 @@ function DailyTrackerView({
           {/* Prerequisite Syllabus Backlog Alert / Locked Card */}
           {isWeekLockedByBacklog && (
             <div className="daily-backlog-locked-card">
-              <div className="daily-locked-icon-red">
-                <Icons.Lock size={18} />
-              </div>
               <div className="daily-locked-content">
-                <div className="daily-locked-tag-row">
-                  <span className="daily-locked-tag-red">NEXT IN LINE (PAUSED)</span>
-                </div>
                 <h4 className="daily-locked-title">
-                  {activeMonth} • {activeWeek} Regular Syllabus
+                  {activeMonth} {activeWeek} Regular Syllabus
                 </h4>
                 <p className="daily-locked-desc">
-                  Upcoming roadmap topics will automatically reactivate as soon as your {blockingBacklog?.weekKey || 'prerequisite'} prerequisite quota is cleared.
+                  Paused until {blockingBacklog?.weekKey || 'prerequisite'} quota is cleared.
                 </p>
                 <div className="daily-locked-cta-row">
                   {blockingBacklog?.weekKey && (
                     <button
                       type="button"
                       className="daily-backlog-switch-btn"
-                      onClick={() => {
+                      onClick={(e) => {
+                        tactileClick(e);
                         if (blockingBacklog.monthKey && setActiveMonth) {
                           setActiveMonth(blockingBacklog.monthKey);
                         }
@@ -966,7 +939,6 @@ function DailyTrackerView({
                       }}
                       title={`Switch to ${blockingBacklog.weekKey}`}
                     >
-                      <Icons.ArrowRight size={13} />
                       <span>Go to {blockingBacklog.weekKey} ({blockingBacklog.deficitDrills || 0} Deficit Qs)</span>
                     </button>
                   )}
@@ -974,10 +946,12 @@ function DailyTrackerView({
                     <button
                       type="button"
                       className="daily-backlog-resolve-action-btn"
-                      onClick={onNavigateToBacklog}
+                      onClick={(e) => {
+                        tactileClick(e);
+                        onNavigateToBacklog();
+                      }}
                       title="Open Backlog Recovery"
                     >
-                      <Icons.Zap size={13} />
                       <span>Clear in Recovery Mode</span>
                     </button>
                   )}
@@ -1097,8 +1071,9 @@ function DailyTrackerView({
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Icons.Shield size={13} color="#34d399" />
-                  <span style={{ fontSize: '11px', fontWeight: 600, color: 'rgba(255, 255, 255, 0.85)' }}>
-                    WEEKEND BUFFER · <strong style={{ color: '#34d399' }}>0 BACKLOG</strong>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '11px', fontWeight: 600, color: 'rgba(255, 255, 255, 0.85)' }}>
+                    <span>WEEKEND BUFFER</span>
+                    <strong style={{ color: '#34d399' }}>0 BACKLOG</strong>
                   </span>
                 </div>
                 <span className="font-mono" style={{ fontSize: '10.5px', color: 'rgba(255, 255, 255, 0.45)' }}>
@@ -1110,16 +1085,9 @@ function DailyTrackerView({
 
           {/* The 3 Drill Cards */}
           <div className={`drills-stack ${selectedDayIsPrior ? 'prior-day-blurred' : ''} ${isWeekLockedByBacklog ? 'backlog-locked-stack' : ''}`}>
-            {isWeekLockedByBacklog && (
-              <div className="backlog-locked-watermark-bar">
-                <span className="backlog-watermark-pulse" />
-                <Icons.Lock size={13} />
-                <span>SYLLABUS LOCKED • CLEAR {blockingBacklog?.weekKey?.toUpperCase() || 'PREREQUISITE'} TO ENGAGE DRILLS</span>
-              </div>
-            )}
             
             {/* QUANT DRILL */}
-            <div className={`drill-item-card quant ${selectedDay.quantCompleted ? 'done' : ''} ${Boolean(selectedDay.catchUpActive && selectedDay.catchUpQuant > 0) ? 'has-catch-up' : ''}`}>
+            <div className={`drill-item-card quant ${selectedDay.quantCompleted ? 'done' : ''} ${Boolean(!isWeekLockedByBacklog && selectedDay.catchUpActive && selectedDay.catchUpQuant > 0) ? 'has-catch-up' : ''}`}>
               <div className="drill-card-top-row">
                 <button 
                   type="button" 
@@ -1164,7 +1132,7 @@ function DailyTrackerView({
                       <span>{activeWeekPlan.quantFocus}</span>
                     </span>
                   )}
-                  {Boolean(selectedDay.catchUpActive && selectedDay.catchUpQuant > 0) && (
+                  {Boolean(!isWeekLockedByBacklog && selectedDay.catchUpActive && selectedDay.catchUpQuant > 0) && (
                     <span className="drill-curriculum-pill" style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -1182,7 +1150,7 @@ function DailyTrackerView({
                     </span>
                   )}
                   <span className="drill-target-text" title={selectedDay.quantTarget}>
-                    {selectedDay.catchUpActive && (selectedDay.catchUpQuant || 0) > 0
+                    {!isWeekLockedByBacklog && selectedDay.catchUpActive && (selectedDay.catchUpQuant || 0) > 0
                       ? `Solve ${quantTargetQty} Quant Questions (${quantTargetQty - selectedDay.catchUpQuant} Base + ${selectedDay.catchUpQuant} Backlog Boost)`
                       : (settings?.targetExam === 'cat' || !settings?.targetExam
                           ? (selectedDay.quantTarget ? selectedDay.quantTarget.replace(/\d+/, quantTargetQty) : `Solve ${quantTargetQty} Quant Questions`)
@@ -1220,7 +1188,7 @@ function DailyTrackerView({
             </div>
 
             {/* DILR DRILL */}
-            <div className={`drill-item-card lrdi ${selectedDay.lrdiCompleted ? 'done' : ''} ${Boolean(selectedDay.catchUpActive && selectedDay.catchUpLrdi > 0) ? 'has-catch-up' : ''}`}>
+            <div className={`drill-item-card lrdi ${selectedDay.lrdiCompleted ? 'done' : ''} ${Boolean(!isWeekLockedByBacklog && selectedDay.catchUpActive && selectedDay.catchUpLrdi > 0) ? 'has-catch-up' : ''}`}>
               <div className="drill-card-top-row">
                 <button 
                   type="button"
@@ -1265,7 +1233,7 @@ function DailyTrackerView({
                       <span>{activeWeekPlan.lrdiFocus}</span>
                     </span>
                   )}
-                  {Boolean(selectedDay.catchUpActive && selectedDay.catchUpLrdi > 0) && (
+                  {Boolean(!isWeekLockedByBacklog && selectedDay.catchUpActive && selectedDay.catchUpLrdi > 0) && (
                     <span className="drill-curriculum-pill" style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -1283,7 +1251,7 @@ function DailyTrackerView({
                     </span>
                   )}
                   <span className="drill-target-text" title={selectedDay.lrdiTarget}>
-                    {selectedDay.catchUpActive && (selectedDay.catchUpLrdi || 0) > 0
+                    {!isWeekLockedByBacklog && selectedDay.catchUpActive && (selectedDay.catchUpLrdi || 0) > 0
                       ? `Solve ${lrdiTargetQty} LRDI Sets (${lrdiTargetQty - selectedDay.catchUpLrdi} Base + ${selectedDay.catchUpLrdi} Backlog Boost)`
                       : (settings?.targetExam === 'cat' || !settings?.targetExam
                           ? (selectedDay.lrdiTarget ? selectedDay.lrdiTarget.replace(/\d+/, lrdiTargetQty) : `Solve ${lrdiTargetQty} LRDI Sets`)
@@ -1458,7 +1426,7 @@ function DailyTrackerView({
                       gap: '4px'
                     }}
                   >
-                    <span>Set {tag.setNumber}: {tag.pace} • {tag.outcome}</span>
+                    <span>Set {tag.setNumber}: {tag.pace} ({tag.outcome})</span>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1894,11 +1862,9 @@ function DailyTrackerView({
             </div>
 
             {activityHours && (
-              <div className="side-card-activity-chips font-mono">
+              <div className="side-card-activity-chips font-mono" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <span className="act-item" title="Theory & Concepts">Theory {activityHours.concept}h</span>
-                <span className="act-sep">/</span>
                 <span className="act-item" title="Drill Practice">Drills {activityHours.practice}h</span>
-                <span className="act-sep">/</span>
                 <span className="act-item" title="Mock & Error Analysis">Analysis {activityHours.analysis}h</span>
               </div>
             )}

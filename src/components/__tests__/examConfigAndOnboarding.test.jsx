@@ -282,8 +282,8 @@ describe('Multi-Exam Config Registry, Timelines & Minimal Welcome Modal', () => 
         />
       );
 
-      // Switch to Schedule tab
-      const schedTab = screen.getByText('Schedule & Sounds');
+      // Switch to Target Exam & Schedule tab
+      const schedTab = screen.getByText(/Target Exam & Schedule/i);
       fireEvent.click(schedTab);
 
       // Verify Operating Profile cards exist
@@ -474,7 +474,7 @@ describe('Multi-Exam Config Registry, Timelines & Minimal Welcome Modal', () => 
       expect(screen.queryByText(/Current examination curriculum and milestone tracking profile/i)).toBeNull();
 
       // Verify target audience is rendered cleanly
-      expect(screen.getAllByText(/IIMs, FMS, XLRI, SPJIMR & Top B-Schools/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByTitle(/IIMs, FMS, XLRI, SPJIMR & Top B-Schools/i)).toBeDefined();
     });
   });
 });
